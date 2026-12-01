@@ -82,9 +82,9 @@ async function toggleRewardChestBypass(value: boolean, input: CheckboxInput) {
         <button class="btn command-button" :disabled="store.writeLocked || !store.connected" @click="store.command('cheat.endWave')"><FastForward :size="20" /><span><strong>结束当前波次</strong><small>推进到本波结算</small></span></button>
         <button class="btn btn-error command-button danger-command" :disabled="store.writeLocked || !store.connected" @click="store.command('cheat.clearEnemies')"><Skull :size="20" /><span><strong>清除所有敌人</strong><small>立即清理当前场景</small></span></button>
         <button class="btn command-button" :disabled="store.writeLocked || !store.connected" @click="store.command('cheat.skipRewardPopup')"><Gift :size="20" /><span><strong>跳过当前奖励</strong><small>放弃奖励并解除弹窗阻断</small></span></button>
-        <label class="action-toggle reward-gate-toggle" title="开关会持久保存；每关的未领取奖励箱都不再阻止选关">
+        <label class="action-toggle reward-gate-toggle" title="开关会持久保存；每关的未领取奖励箱都不再阻止选关和开战">
           <Map :size="19" />
-          <span><strong>不领奖励也能选关</strong><small>每关生效；奖励箱不再锁住选关，奖励不会领取</small></span>
+          <span><strong>不领奖励也能选关开战</strong><small>不再锁住选关和开战；奖励不领取</small></span>
           <input class="checkbox checkbox-success" name="reward-chest-bypass" type="checkbox" :checked="rewardChestBypassEnabled" :disabled="store.writeLocked" @change="toggleRewardChestBypass(($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)" />
         </label>
       </div>

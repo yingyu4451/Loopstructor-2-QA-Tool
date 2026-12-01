@@ -77,6 +77,22 @@ public sealed class RewardChestBypassContractTests
     }
 
     [Fact]
+    public void Patch_CoversStartWaveRewardGatesButNotBattleEvents()
+    {
+        string source = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(),
+            "src", "Loopstructor.AutoPlayer.Plugin", "RewardChestBypassPatch.cs"));
+
+        Assert.Contains("TranspileStartGate", source);
+        Assert.Contains("StartWaveButton", source);
+        Assert.Contains("ClickEvent", source);
+        Assert.Contains("ClickFlowGuidedWaveCore", source);
+        Assert.Contains("CommitPreparedWave", source);
+        Assert.Contains("HasPendingLevelRewards", source);
+        Assert.DoesNotContain("HasPendingBattleEvent", source);
+    }
+
+    [Fact]
     public void EditorBridge_DispatchesTheBypassMutation()
     {
         string root = FindRepositoryRoot();
