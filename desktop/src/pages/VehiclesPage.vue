@@ -70,7 +70,7 @@ const selectedEnchantments = computed(() => store.catalogItems('enchantments').f
 const selectedFetterText = computed(() => (selectedVehicle.value?.initialFetters ?? []).map((fetter) => fetter.name).join('、'))
 
 function shapeLabel(level?: number) {
-  return level === 1 ? '一星' : level === 2 ? '二星' : level === 3 ? '三星' : '未知形态'
+  return level === 1 ? '一星' : level === 2 ? '二星' : level === 3 ? '三星' : level === 4 ? '四星' : '未知形态'
 }
 function translateType(type: string) {
   return ({
@@ -94,6 +94,13 @@ async function grantVehicle() {
   await store.command('cheat.grantVehicle', {
     vehicleId: selectedVehicle.value.id,
     count: count.value,
+    enchantments: Object.entries(enchantments.value).filter(([, level]) => level > 0).map(([enchantmentId, level]) => ({ enchantmentId, level })),
+  })
+}
+async function grantVehicleAllLevels() {
+  if (!selectedVehicle.value) return
+  await store.command('cheat.grantVehicleAllLevels', {
+    vehicleId: selectedVehicle.value.id,
     enchantments: Object.entries(enchantments.value).filter(([, level]) => level > 0).map(([enchantmentId, level]) => ({ enchantmentId, level })),
   })
 }
@@ -184,6 +191,7 @@ async function clearVehicles(command: string, message: string) {
       <div class="grant-row">
         <label>数量<input v-model.number="count" class="input input-bordered input-sm" name="vehicle-count" autocomplete="off" type="number" inputmode="numeric" min="1" max="999" /></label>
         <button class="btn btn-primary button primary" :disabled="!selectedVehicle || store.writeLocked" @click="grantVehicle"><Plus :size="17" />获取战车</button>
+        <button class="btn btn-outline button secondary" :disabled="!selectedVehicle || store.writeLocked" title="获取当前选中战车的所有星级；每个星级 1 辆，沿用已选附魔" @click="grantVehicleAllLevels"><Sparkles :size="17" />获取全部星级</button>
       </div>
     </section>
 

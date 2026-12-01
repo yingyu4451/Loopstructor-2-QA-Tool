@@ -212,6 +212,7 @@ internal sealed class CheatController : IDisposable
         return command.ToLowerInvariant() switch
         {
             "cheat.grantvehicle" => _runtime.GrantVehicle(arguments),
+            "cheat.grantvehiclealllevels" => _runtime.GrantVehicleAllLevels(arguments),
             "cheat.removevehicle" => _runtime.RemoveVehicle(arguments),
             "cheat.clearfieldvehicles" => _runtime.ClearFieldVehicles(),
             "cheat.clearbackpackvehicles" => _runtime.ClearBackpackVehicles(),

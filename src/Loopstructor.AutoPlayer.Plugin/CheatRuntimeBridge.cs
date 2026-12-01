@@ -1550,6 +1550,103 @@ internal sealed class CheatRuntimeBridge
             : CheatExecutionResult.Fail("未能获取战车，请确认当前位于已初始化的对局场景。", "VEHICLE_GRANT_FAILED");
     }
 
+    /// <summary>当前选中战车所属 family 的每个等级各获取一辆；附魔沿用“获取战车”的选择。</summary>
+    public CheatExecutionResult GrantVehicleAllLevels(JObject arguments)
+    {
+        EnsureAvailable();
+        string vehicleId = RequiredText(arguments, "vehicleId", "必须选择战车类型。");
+        object vehicleEnum = ParseEnum(_vehicleType!, vehicleId, "战车类型");
+        if (!ContainsEnumValue(AllVehicleValues(), vehicleEnum))
+        {
+            return CheatExecutionResult.Fail(
+                "当前游戏作弊面板未配置可获取战车：" + vehicleId + "。",
+                "VEHICLE_NOT_CONFIGURED");
+        }
+
+        string family = VehicleFamily(vehicleId, out _);
+        List<(object Value, string Name, int Level)> levels = new();
+        foreach (object value in AllVehicleValues())
+        {
+            string name = value.ToString() ?? string.Empty;
+            if (!string.Equals(VehicleFamily(name, out int level), family, StringComparison.Ordinal)) continue;
+            levels.Add((value, name, level));
+        }
+
+        levels.Sort((left, right) => left.Level != right.Level
+            ? left.Level.CompareTo(right.Level)
+            : string.CompareOrdinal(left.Name, right.Name));
+        if (levels.Count == 0)
+        {
+            return CheatExecutionResult.Fail(
+                "没有找到该战车系列的其它星级：" + family + "。",
+                "VEHICLE_LEVELS_MISSING");
+        }
+
+        JArray requested = new();
+        JArray granted = new();
+        JArray failed = new();
+        JArray grantedVehicles = new();
+        foreach ((object Value, string Name, int Level) entry in levels)
+        {
+            string name = entry.Name;
+            int level = entry.Level;
+            requested.Add(new JObject { ["vehicleId"] = name, ["level"] = level });
+            JObject levelArguments = (JObject)arguments.DeepClone();
+            levelArguments["vehicleId"] = name;
+            levelArguments["count"] = 1;
+            CheatExecutionResult result = GrantVehicle(levelArguments);
+            if (result.Success)
+            {
+                granted.Add(new JObject { ["vehicleId"] = name, ["level"] = level });
+                if (result.Data?["vehicles"] is JArray vehicles)
+                {
+                    foreach (JToken vehicle in vehicles) grantedVehicles.Add(vehicle.DeepClone());
+                }
+            }
+            else
+            {
+                failed.Add(new JObject
+                {
+                    ["vehicleId"] = name,
+                    ["level"] = level,
+                    ["message"] = result.Message,
+                    ["errorCode"] = result.ErrorCode
+                });
+            }
+        }
+
+        JObject data = new()
+        {
+            ["family"] = family,
+            ["requestedLevels"] = requested,
+            ["granted"] = granted,
+            ["failed"] = failed,
+            ["grantedCount"] = granted.Count,
+            ["requestedCount"] = levels.Count,
+            ["vehicles"] = grantedVehicles
+        };
+        string levelSummary = string.Join("、", levels.Select(item => "L" + item.Level));
+        if (granted.Count == levels.Count)
+        {
+            return CheatExecutionResult.Changed(
+                $"已获取 {family} 全部 {levels.Count} 个星级：{levelSummary}。",
+                data);
+        }
+
+        if (granted.Count > 0)
+        {
+            return CheatExecutionResult.Partial(
+                $"已获取 {family} 的 {granted.Count}/{levels.Count} 个星级；其余星级未能生成，请检查容量或配置。",
+                data);
+        }
+
+        string firstFailure = failed.FirstOrDefault()?.Value<string>("message") ?? "请确认当前位于已初始化的对局场景。";
+        return CheatExecutionResult.Fail(
+            "未能获取该战车系列的星级战车：" + firstFailure,
+            "VEHICLE_ALL_LEVELS_FAILED",
+            data);
+    }
+
     public CheatExecutionResult RemoveVehicle(JObject arguments)
     {
         EnsureAvailable();

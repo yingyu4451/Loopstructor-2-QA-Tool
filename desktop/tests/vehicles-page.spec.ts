@@ -126,6 +126,63 @@ describe('vehicle catalog presentation', () => {
     expect(labels).toEqual(['全部', '近战', '无人机', '支援'])
   })
 
+  it('labels a fourth vehicle level as 四星', () => {
+    const store = useAppStore()
+    store.catalog = {
+      vehicles: [
+        vehicle('Shell_ShadowRift_L1', 1, ''),
+        vehicle('Shell_ShadowRift_L2', 2, ''),
+        vehicle('Shell_ShadowRift_L3', 3, ''),
+        vehicle('Shell_ShadowRift_L4', 4, ''),
+      ],
+      enchantments: [],
+    }
+
+    const wrapper = mountWithTooltip(VehiclesPage, {
+      global: { stubs: { CatalogCard: true, VirtualCatalogGrid: true } },
+    })
+
+    expect(wrapper.findAll('.level-buttons button')).toHaveLength(4)
+    expect(wrapper.findAll('.level-buttons button')[3].text()).toBe('四星')
+  })
+
+  it('grants every star level of the selected vehicle', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.79',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.catalog = {
+      vehicles: [
+        vehicle('Shell_ShadowRift_L1', 1, ''),
+        vehicle('Shell_ShadowRift_L2', 2, ''),
+        vehicle('Shell_ShadowRift_L3', 3, ''),
+      ],
+      enchantments: [],
+    }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true, message: '' })
+
+    const wrapper = mountWithTooltip(VehiclesPage, {
+      global: { stubs: { CatalogCard: true, VirtualCatalogGrid: true } },
+    })
+    await wrapper.findAll('.level-buttons button')[1].trigger('click')
+    await flushPromises()
+
+    const button = wrapper.get('button[title*="所有星级"]')
+    expect(button.text()).toContain('获取全部星级')
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(command).toHaveBeenCalledWith('cheat.grantVehicleAllLevels', {
+      vehicleId: 'Shell_ShadowRift_L2',
+      enchantments: [],
+    })
+  })
+
   it('bulk-deletes field and backpack vehicles in one click', async () => {
     const store = useAppStore()
     store.connected = true

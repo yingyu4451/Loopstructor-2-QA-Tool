@@ -384,6 +384,7 @@ public static class CheatCommands
     public const string QueryRunEvents = "cheat.queryRunEvents";
     public const string TriggerRunEvent = "cheat.triggerRunEvent";
     public const string GrantVehicle = "cheat.grantVehicle";
+    public const string GrantVehicleAllLevels = "cheat.grantVehicleAllLevels";
     public const string RemoveVehicle = "cheat.removeVehicle";
     public const string ClearFieldVehicles = "cheat.clearFieldVehicles";
     public const string ClearBackpackVehicles = "cheat.clearBackpackVehicles";
@@ -426,6 +427,7 @@ public static class CheatCommands
         QueryState,
         QueryRunEvents,
         GrantVehicle,
+        GrantVehicleAllLevels,
         RemoveVehicle,
         ClearFieldVehicles,
         ClearBackpackVehicles,
@@ -466,6 +468,7 @@ public static class CheatCommands
     public static IReadOnlyList<string> Mutations { get; } = new[]
     {
         GrantVehicle,
+        GrantVehicleAllLevels,
         RemoveVehicle,
         ClearFieldVehicles,
         ClearBackpackVehicles,

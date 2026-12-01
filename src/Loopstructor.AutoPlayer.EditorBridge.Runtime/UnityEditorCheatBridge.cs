@@ -174,6 +174,7 @@ internal sealed class EditorCheatRuntime : IDisposable
             CheatExecutionResult result = command switch
             {
                 CheatCommands.GrantVehicle => m_bridge.GrantVehicle(arguments),
+                CheatCommands.GrantVehicleAllLevels => m_bridge.GrantVehicleAllLevels(arguments),
                 CheatCommands.RemoveVehicle => m_bridge.RemoveVehicle(arguments),
                 CheatCommands.ClearFieldVehicles => m_bridge.ClearFieldVehicles(),
                 CheatCommands.ClearBackpackVehicles => m_bridge.ClearBackpackVehicles(),

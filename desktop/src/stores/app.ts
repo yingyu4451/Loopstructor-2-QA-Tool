@@ -5,7 +5,7 @@ import { useUiStore } from './ui'
 
 const persistentCheatOrder: PersistentCheatOption[] = ['baseGodMode', 'mapSkipEnabled', 'enemyIdsVisible', 'enemyBuffsVisible']
 const mutationCommands = new Set([
-  'cheat.grantVehicle', 'cheat.removeVehicle', 'cheat.clearFieldVehicles', 'cheat.clearBackpackVehicles',
+  'cheat.grantVehicle', 'cheat.grantVehicleAllLevels', 'cheat.removeVehicle', 'cheat.clearFieldVehicles', 'cheat.clearBackpackVehicles',
   'cheat.grantDisposable', 'cheat.clearConsumables',
   'cheat.grantCatapultPoint', 'cheat.removeCatapultPoint', 'cheat.clearBackpackCatapultPoints',
   'cheat.removeFieldCatapultPoint', 'cheat.clearFieldCatapultPoints', 'cheat.setFieldCatapultDeleteMode',
