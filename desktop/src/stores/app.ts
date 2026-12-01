@@ -112,6 +112,12 @@ export const useAppStore = defineStore('app', {
       }
       return saved
     },
+    async setEnemyHitFlash(seconds: number) {
+      if (!this.snapshot) return undefined
+      const value = Math.min(5, Math.max(0.05, Math.round(seconds * 100) / 100))
+      if ((this.snapshot.settings.enemyHitFlashSeconds ?? 0.5) === value) return this.snapshot.settings
+      return await this.saveSettings({ ...this.snapshot.settings, enemyHitFlashSeconds: value }, false)
+    },
     async setRewardChestBypass(enabled: boolean) {
       const ui = useUiStore()
       if (!this.snapshot) return undefined

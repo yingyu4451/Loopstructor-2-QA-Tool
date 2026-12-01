@@ -308,6 +308,12 @@ button:disabled, .disabled { color: #6f675d; cursor: not-allowed; }
 .command-button:hover:not(:disabled) { border-color: var(--brass); background: #292117; }
 .danger-command { color: var(--red); border-color: #70382d; }
 .command-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.flash-duration-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(170px, 220px) minmax(120px, 1fr) 72px; align-items: center; gap: 10px; min-height: 54px; padding: 8px 10px; background: #181410; border: 1px solid #4f3b28; }
+.flash-duration-row span { display: flex; flex-direction: column; min-width: 0; }
+.flash-duration-row strong { color: #e9dac6; font-size: 12px; }
+.flash-duration-row small { color: var(--muted); font-size: 9px; }
+.flash-duration-row .range { width: 100%; accent-color: var(--green); }
+.flash-duration-value { color: #e9dac6; font: 600 12px Bahnschrift, sans-serif; text-align: right; white-space: nowrap; }
 .mutationLocked { position: relative; }
 .mutationLocked::after { content: "自动游玩期间不可修改"; position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: #211e1bd9; color: #aa9c8b; border: 1px solid #53483a; font: 600 12px Bahnschrift, sans-serif; pointer-events: all; }
 

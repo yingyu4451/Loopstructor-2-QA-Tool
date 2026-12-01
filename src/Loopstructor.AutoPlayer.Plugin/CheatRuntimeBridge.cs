@@ -421,6 +421,11 @@ internal sealed class CheatRuntimeBridge
         {
             _warningLogger?.Invoke("奖励箱选关补丁未安装：" + rewardChestBypassError);
         }
+        // 受击闪白时长只影响 PlayHit 的表现 Tween；启动时挂载，首次设置无需重新进局。
+        if (!EnemyHitFlashPatch.TryInstall(out string enemyHitFlashError))
+        {
+            _warningLogger?.Invoke("受击闪白时长补丁未安装：" + enemyHitFlashError);
+        }
         _agentCreatorType = Require("MetroTD.AISystem.AgentCreator");
         _enemyConfigType = Require("MetroTD.AISystem.SO_EnemyCfg");
         _aiInformationDataSoType = Require("MetroTD.AISystem.AIInformationDataSO");
@@ -3653,6 +3658,7 @@ internal sealed class CheatRuntimeBridge
     public void ResetTransientFeatures()
     {
         RewardChestBypassPatch.Reset();
+        EnemyHitFlashPatch.Reset();
         EnemyIdsVisible = false;
         EnemyBuffsVisible = false;
         InvalidateEnemyOverlayCache();

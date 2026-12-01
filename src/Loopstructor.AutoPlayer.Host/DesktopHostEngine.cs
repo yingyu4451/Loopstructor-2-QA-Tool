@@ -67,6 +67,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private DateTime _nextPersistentCheatApplyUtc;
     private bool? _rewardChestBypassAppliedState;
     private DateTime _nextRewardChestBypassApplyUtc;
+    private float? _enemyHitFlashAppliedSeconds;
+    private DateTime _nextEnemyHitFlashApplyUtc;
     private string _connectionLabel = "等待游戏连接";
     private string _connectionReason = string.Empty;
     private Task? _pollTask;
@@ -197,6 +199,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _catalogPoolModeApplied = string.Empty;
         _persistentCheatsApplied.Clear();
         _rewardChestBypassAppliedState = null;
+        _enemyHitFlashAppliedSeconds = null;
+        _nextEnemyHitFlashApplyUtc = default;
         _nextRewardChestBypassApplyUtc = default;
         _persistentCheatErrors.Clear();
         _nextPersistentCheatApplyUtc = default;
@@ -1264,12 +1268,15 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (!TryResolveCheatTarget() || !CheatModeIsEnabled)
         {
             _persistentCheatsApplied.Clear();
-        _rewardChestBypassAppliedState = null;
-        _nextRewardChestBypassApplyUtc = default;
+            _rewardChestBypassAppliedState = null;
+            _enemyHitFlashAppliedSeconds = null;
+            _nextEnemyHitFlashApplyUtc = default;
+            _nextRewardChestBypassApplyUtc = default;
             return;
         }
 
         await ApplyRewardChestBypassAsync();
+        await ApplyEnemyHitFlashAsync();
 
         if (DateTime.UtcNow < _nextPersistentCheatApplyUtc) return;
 
@@ -1396,6 +1403,53 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         AddLog("cheat", desired ? "「不领奖励也能选关」已开启。" : "「不领奖励也能选关」已关闭。", emit: false);
     }
 
+    /// <summary>持久设置：把怪物受击闪白时长下发到插件或 Editor；只影响表现，不标记作弊。</summary>
+    private async Task ApplyEnemyHitFlashAsync()
+    {
+        float desired = _settings.EnemyHitFlashSeconds;
+        if (_status != null)
+        {
+            if (Math.Abs(_status.EnemyHitFlashSeconds - desired) <= 0.001f)
+            {
+                _enemyHitFlashAppliedSeconds = desired;
+                return;
+            }
+        }
+        else if (_enemyHitFlashAppliedSeconds.HasValue &&
+                 Math.Abs(_enemyHitFlashAppliedSeconds.Value - desired) <= 0.001f)
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow < _nextEnemyHitFlashApplyUtc) return;
+
+        (bool TransportSuccess, ControlResponse? Response, string Error) delivery =
+            await SendCheatToTargetAsync(
+                CheatCommands.SetEnemyHitFlashSeconds,
+                new JObject { ["seconds"] = desired });
+        if (!delivery.TransportSuccess)
+        {
+            InvalidateTrust();
+            _connectionLabel = "等待插件响应";
+            _connectionReason = delivery.Error;
+            _nextEnemyHitFlashApplyUtc = DateTime.UtcNow.AddSeconds(10);
+            return;
+        }
+
+        ControlResponse response = delivery.Response!;
+        if (response.Status != null) _status = response.Status;
+        if (!response.Success)
+        {
+            _nextEnemyHitFlashApplyUtc = DateTime.UtcNow.AddSeconds(10);
+            AddLog("warn", "受击闪白时长暂未生效：" + response.Message, emit: false);
+            return;
+        }
+
+        if (_status != null) _status.EnemyHitFlashSeconds = desired;
+        _enemyHitFlashAppliedSeconds = desired;
+        AddLog("cheat", $"受击闪白时长已设为 {desired:0.##} 秒。", emit: false);
+    }
+
     /// <summary>当前是否通过 Unity Editor Bridge 控制游戏。</summary>
     private bool IsEditorCheatChannel => !string.IsNullOrWhiteSpace(_selectedEditorInstanceId);
 
@@ -1448,6 +1502,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _lastCatalogPoolApplyError = string.Empty;
         _persistentCheatsApplied.Clear();
         _rewardChestBypassAppliedState = null;
+        _enemyHitFlashAppliedSeconds = null;
+        _nextEnemyHitFlashApplyUtc = default;
         _nextRewardChestBypassApplyUtc = default;
         _persistentCheatErrors.Clear();
         _nextPersistentCheatApplyUtc = default;
@@ -1480,6 +1536,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _lastCatalogPoolApplyError = string.Empty;
         _persistentCheatsApplied.Clear();
         _rewardChestBypassAppliedState = null;
+        _enemyHitFlashAppliedSeconds = null;
+        _nextEnemyHitFlashApplyUtc = default;
         _nextRewardChestBypassApplyUtc = default;
         _persistentCheatErrors.Clear();
         _nextPersistentCheatApplyUtc = default;
@@ -1554,6 +1612,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (data.Value<bool?>("enabled") is bool enabled) _status.CheatModeEnabled = enabled;
         if (data.Value<bool?>("enemyIdsVisible") is bool enemyIds) _status.EnemyIdsVisible = enemyIds;
         if (data.Value<bool?>("enemyBuffsVisible") is bool enemyBuffs) _status.EnemyBuffsVisible = enemyBuffs;
+        if (data.Value<float?>("enemyHitFlashSeconds") is float enemyHitFlash)
+            _status.EnemyHitFlashSeconds = enemyHitFlash;
         if (data.Value<bool?>("baseGodMode") is bool baseGodMode) _status.BaseGodModeEnabled = baseGodMode;
         if (data.Value<bool?>("mapSkipEnabled") is bool mapSkip) _status.MapSkipEnabled = mapSkip;
         if (data.Value<bool?>("rewardChestBypassEnabled") is bool rewardChestBypass)

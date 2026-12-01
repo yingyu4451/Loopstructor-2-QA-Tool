@@ -1,7 +1,7 @@
 <script setup lang="ts">
 
 type CheckboxInput = { checked: boolean }
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Eye, FastForward, Gift, Keyboard, Map, Settings, Shield, Skull, Sparkles } from '../icons'
 import { useAppStore } from '../stores/app'
 import type { PersistentCheatOption } from '../types'
@@ -17,6 +17,20 @@ const persistent = computed(() => new Set<PersistentCheatOption>((store.settings
 const persistentSavedCount = computed(() => persistentOptions.filter((option) => persistent.value.has(option.key)).length)
 const state = computed(() => store.cheatState ?? {})
 const hotkeysEnabled = computed(() => store.snapshot?.settings.gameHotkeysEnabled === true)
+const flashSeconds = ref(0.5)
+watch(
+  () => store.settings?.enemyHitFlashSeconds,
+  (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) flashSeconds.value = value
+  },
+  { immediate: true },
+)
+async function applyFlashDuration() {
+  const value = Math.min(5, Math.max(0.05, Math.round(Number(flashSeconds.value) * 100) / 100))
+  flashSeconds.value = value
+  const saved = await store.setEnemyHitFlash(value)
+  if (!saved) flashSeconds.value = store.settings?.enemyHitFlashSeconds ?? 0.5
+}
 const hotkeysLive = computed(() => store.cheatState?.hotkeysEnabled === true)
 const hotkeyStateLabel = computed(() => {
   if (!store.cheatEnabled) return '等待作弊连接'
@@ -70,10 +84,15 @@ async function toggleRewardChestBypass(value: boolean, input: CheckboxInput) {
       </div>
     </section>
     <section class="card battle-section mechanical-section">
-      <header class="section-heading"><div class="heading-with-icon"><Eye :size="21" /><div><h2>敌人信息</h2><p>只读覆盖在自动游玩期间仍可使用。</p></div></div></header>
+      <header class="section-heading"><div class="heading-with-icon"><Eye :size="21" /><div><h2>敌人信息</h2><p>只读覆盖与表现参数在自动游玩期间仍可使用。</p></div></div></header>
       <div class="battle-action-grid">
         <label class="action-toggle"><Eye :size="19" /><span><strong>显示敌人 ID</strong><small>在怪物旁显示运行时 ID</small></span><input class="checkbox checkbox-success" name="enemy-id-overlay" type="checkbox" :checked="state.enemyIdsVisible" @change="toggle('cheat.setEnemyIdOverlay', ($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)" /></label>
         <label class="action-toggle"><Sparkles :size="19" /><span><strong>显示 Buff</strong><small>显示 Buff 图标与持续时间</small></span><input class="checkbox checkbox-success" name="enemy-buff-overlay" type="checkbox" :checked="state.enemyBuffsVisible" @change="toggle('cheat.setEnemyBuffOverlay', ($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)" /></label>
+        <div class="flash-duration-row">
+          <span><strong>受击闪白时长</strong><small>0.05–5 秒，只影响表现</small></span>
+          <input v-model.number="flashSeconds" class="range range-xs range-success" name="enemy-hit-flash-duration" type="range" min="0.05" max="5" step="0.05" aria-label="受击闪白时长" @change="applyFlashDuration" />
+          <output class="flash-duration-value">{{ flashSeconds.toFixed(2) }} 秒</output>
+        </div>
       </div>
     </section>
     <section class="card battle-section mechanical-section" :class="{ mutationLocked: store.writeLocked }">

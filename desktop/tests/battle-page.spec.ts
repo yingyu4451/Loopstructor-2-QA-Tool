@@ -14,6 +14,7 @@ function snapshot(autoplayActive = false): HostSnapshot {
       persistentCheats: [],
       gameHotkeysEnabled: false,
       rewardChestBypassEnabled: false,
+      enemyHitFlashSeconds: 0.5,
       catalogPoolMode: 'all',
     } as never,
     connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive },
@@ -42,6 +43,21 @@ describe('battle page', () => {
     await toggle.setValue(true)
 
     expect(save).toHaveBeenCalledWith(true)
+  })
+
+  it('persists the enemy hit flash duration from the battle slider', async () => {
+    const store = useAppStore()
+    store.snapshot = snapshot()
+    store.connected = true
+    const save = vi.spyOn(store, 'setEnemyHitFlash').mockResolvedValue(true as never)
+    const wrapper = mountWithTooltip(BattlePage)
+    await flushPromises()
+
+    const slider = wrapper.get('input[name="enemy-hit-flash-duration"]')
+    await slider.setValue('1.2')
+    await flushPromises()
+
+    expect(save).toHaveBeenCalledWith(1.2)
   })
 
   it('disables the reward chest switch while automation is running', () => {

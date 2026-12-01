@@ -1009,6 +1009,7 @@ internal sealed class AutoPlayController
                 CheatActionCount = _cheatActionCount,
                 EnemyIdsVisible = _enemyIdsVisible,
                 EnemyBuffsVisible = _enemyBuffsVisible,
+                EnemyHitFlashSeconds = EnemyHitFlashPatch.Duration,
                 BaseGodModeEnabled = _baseGodModeEnabled,
                 MapSkipEnabled = MapSkipPatch.Enabled,
                 RewardChestBypassEnabled = RewardChestBypassPatch.IsActive,

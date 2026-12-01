@@ -200,6 +200,7 @@ internal sealed class EditorCheatRuntime : IDisposable
                 CheatCommands.ModifyEnemy => m_bridge.ModifyEnemy(arguments),
                 CheatCommands.SetEnemyIdOverlay => SetEnemyIdOverlay(arguments),
                 CheatCommands.SetEnemyBuffOverlay => SetEnemyBuffOverlay(arguments),
+                CheatCommands.SetEnemyHitFlashSeconds => SetEnemyHitFlashSeconds(arguments),
                 CheatCommands.GrantRelic => m_bridge.GrantRelic(arguments),
                 CheatCommands.GrantAllRelics => m_bridge.StartGrantAllRelics(),
                 CheatCommands.RemoveRelic => m_bridge.RemoveRelic(arguments),
@@ -383,6 +384,7 @@ internal sealed class EditorCheatRuntime : IDisposable
             ["enabled"] = m_enabled,
             ["enemyIdsVisible"] = m_bridge.EnemyIdsVisible,
             ["enemyBuffsVisible"] = m_bridge.EnemyBuffsVisible,
+            ["enemyHitFlashSeconds"] = EnemyHitFlashPatch.Duration,
             ["baseGodMode"] = m_bridge.BaseGodModeRequested,
             ["mapSkipEnabled"] = MapSkipPatch.Enabled,
             ["rewardChestBypassEnabled"] = RewardChestBypassPatch.IsActive,
@@ -400,6 +402,37 @@ internal sealed class EditorCheatRuntime : IDisposable
             state.Merge(m_bridge.QueryOwnedState(), new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace });
         }
         return state;
+    }
+
+    private CheatExecutionResult SetEnemyHitFlashSeconds(JObject arguments)
+    {
+        double? rawSeconds = arguments.Value<double?>("seconds");
+        if (!rawSeconds.HasValue || double.IsNaN(rawSeconds.Value) ||
+            double.IsInfinity(rawSeconds.Value) ||
+            rawSeconds.Value < EnemyHitFlashPatch.MinimumDuration ||
+            rawSeconds.Value > EnemyHitFlashPatch.MaximumDuration)
+        {
+            return CheatExecutionResult.Fail(
+                $"受击闪白时长必须是 {EnemyHitFlashPatch.MinimumDuration:0.##} 到 " +
+                $"{EnemyHitFlashPatch.MaximumDuration:0.##} 秒之间的有限数字。",
+                "INVALID_FLASH_DURATION");
+        }
+
+        float seconds = (float)rawSeconds.Value;
+        if (!EnemyHitFlashPatch.SetDuration(seconds, out string error))
+        {
+            return CheatExecutionResult.Fail(
+                "无法调整受击闪白时长：" + error,
+                "HIT_FLASH_PATCH_FAILED");
+        }
+
+        return CheatExecutionResult.Ok(
+            $"怪物受击闪白时长已设为 {seconds:0.##} 秒。",
+            new JObject
+            {
+                ["seconds"] = seconds,
+                ["enemyHitFlashSeconds"] = seconds
+            });
     }
 
     private CheatExecutionResult SetEnemyIdOverlay(JObject arguments)

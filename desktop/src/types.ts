@@ -26,6 +26,7 @@ export interface ManagerSettings {
   skinId?: SkinId
   gameHotkeysEnabled?: boolean
   rewardChestBypassEnabled?: boolean
+  enemyHitFlashSeconds?: number
   catalogPoolMode?: CatalogPoolMode
   persistentCheats?: PersistentCheatOption[]
   gitHubOwner: string
@@ -114,6 +115,7 @@ export interface AutoPlayerStatus {
   cheatUsed: boolean
   enemyIdsVisible: boolean
   enemyBuffsVisible: boolean
+  enemyHitFlashSeconds: number
   baseGodModeEnabled: boolean
   mapSkipEnabled: boolean
   rewardChestBypassEnabled: boolean

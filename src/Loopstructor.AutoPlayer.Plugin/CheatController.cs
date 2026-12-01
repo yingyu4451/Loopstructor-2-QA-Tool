@@ -238,6 +238,7 @@ internal sealed class CheatController : IDisposable
             "cheat.modifyenemy" => _runtime.ModifyEnemy(arguments),
             "cheat.setenemyidoverlay" => SetEnemyIdOverlay(arguments),
             "cheat.setenemybuffoverlay" => SetEnemyBuffOverlay(arguments),
+            "cheat.setenemyhitflashseconds" => SetEnemyHitFlashSeconds(arguments),
             "cheat.grantrelic" => _runtime.GrantRelic(arguments),
             "cheat.grantallrelics" => _runtime.StartGrantAllRelics(),
             "cheat.removerelic" => _runtime.RemoveRelic(arguments),
@@ -441,6 +442,37 @@ internal sealed class CheatController : IDisposable
             new JObject { ["visible"] = visible, ["enemyBuffsVisible"] = visible });
     }
 
+    private CheatExecutionResult SetEnemyHitFlashSeconds(JObject arguments)
+    {
+        double? rawSeconds = arguments.Value<double?>("seconds");
+        if (!rawSeconds.HasValue || double.IsNaN(rawSeconds.Value) ||
+            double.IsInfinity(rawSeconds.Value) ||
+            rawSeconds.Value < EnemyHitFlashPatch.MinimumDuration ||
+            rawSeconds.Value > EnemyHitFlashPatch.MaximumDuration)
+        {
+            return CheatExecutionResult.Fail(
+                $"受击闪白时长必须是 {EnemyHitFlashPatch.MinimumDuration:0.##} 到 " +
+                $"{EnemyHitFlashPatch.MaximumDuration:0.##} 秒之间的有限数字。",
+                "INVALID_FLASH_DURATION");
+        }
+
+        float seconds = (float)rawSeconds.Value;
+        if (!EnemyHitFlashPatch.SetDuration(seconds, out string error))
+        {
+            return CheatExecutionResult.Fail(
+                "无法调整受击闪白时长：" + error,
+                "HIT_FLASH_PATCH_FAILED");
+        }
+
+        return CheatExecutionResult.Ok(
+            $"怪物受击闪白时长已设为 {seconds:0.##} 秒。",
+            new JObject
+            {
+                ["seconds"] = seconds,
+                ["enemyHitFlashSeconds"] = seconds
+            });
+    }
+
     private CheatExecutionResult SetBaseGodMode(JObject arguments)
     {
         CheatExecutionResult result = _runtime.SetBaseGodMode(arguments);
@@ -479,6 +511,7 @@ internal sealed class CheatController : IDisposable
             ["enabled"] = Enabled,
             ["enemyIdsVisible"] = _runtime.EnemyIdsVisible,
             ["enemyBuffsVisible"] = _runtime.EnemyBuffsVisible,
+            ["enemyHitFlashSeconds"] = EnemyHitFlashPatch.Duration,
             ["baseGodMode"] = _runtime.BaseGodModeRequested,
             ["mapSkipEnabled"] = MapSkipPatch.Enabled,
             ["rewardChestBypassEnabled"] = RewardChestBypassPatch.IsActive,

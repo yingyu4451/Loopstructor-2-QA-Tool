@@ -202,6 +202,7 @@ public sealed class AutoPlayerStatus
     public int CheatActionCount { get; set; }
     public bool EnemyIdsVisible { get; set; }
     public bool EnemyBuffsVisible { get; set; }
+    public float EnemyHitFlashSeconds { get; set; } = 0.5f;
     public bool BaseGodModeEnabled { get; set; }
     public bool MapSkipEnabled { get; set; }
     public bool RewardChestBypassEnabled { get; set; }
@@ -408,6 +409,7 @@ public static class CheatCommands
     public const string ModifyEnemy = "cheat.modifyEnemy";
     public const string SetEnemyIdOverlay = "cheat.setEnemyIdOverlay";
     public const string SetEnemyBuffOverlay = "cheat.setEnemyBuffOverlay";
+    public const string SetEnemyHitFlashSeconds = "cheat.setEnemyHitFlashSeconds";
     public const string GrantRelic = "cheat.grantRelic";
     public const string GrantAllRelics = "cheat.grantAllRelics";
     public const string RemoveRelic = "cheat.removeRelic";
@@ -452,6 +454,7 @@ public static class CheatCommands
         ModifyEnemy,
         SetEnemyIdOverlay,
         SetEnemyBuffOverlay,
+        SetEnemyHitFlashSeconds,
         GrantRelic,
         GrantAllRelics,
         RemoveRelic,
@@ -508,7 +511,8 @@ public static class CheatCommands
         QueryVehicles,
         QueryEnemies,
         SetEnemyIdOverlay,
-        SetEnemyBuffOverlay
+        SetEnemyBuffOverlay,
+        SetEnemyHitFlashSeconds
     };
 
     public static bool IsCheatCommand(string? command) =>

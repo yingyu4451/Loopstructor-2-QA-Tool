@@ -139,9 +139,9 @@ public sealed class ProtocolTests
     [Fact]
     public void CheatCommands_ExposeOnlyNamespacedFixedOperations()
     {
-        Assert.Equal(41, CheatCommands.All.Count);
+        Assert.Equal(42, CheatCommands.All.Count);
         Assert.Equal(30, CheatCommands.Mutations.Count);
-        Assert.Equal(8, CheatCommands.AutoPlayObservationCommands.Count);
+        Assert.Equal(9, CheatCommands.AutoPlayObservationCommands.Count);
         Assert.All(CheatCommands.All, command => Assert.StartsWith("cheat.", command, StringComparison.Ordinal));
         Assert.DoesNotContain(CheatCommands.All, command => command.Contains("reflect", StringComparison.OrdinalIgnoreCase));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SpawnEnemy));
@@ -179,6 +179,8 @@ public sealed class ProtocolTests
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetFieldCatapultDeleteMode));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SkipRewardPopup));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.GrantVehicleAllLevels));
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.SetEnemyHitFlashSeconds));
+        Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetEnemyHitFlashSeconds));
         Assert.Contains(CheatCommands.GrantVehicleAllLevels, CheatCommands.All);
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.GrantVehicleAllLevels));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SkipRewardChests));

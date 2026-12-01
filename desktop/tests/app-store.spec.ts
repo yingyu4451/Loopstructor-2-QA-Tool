@@ -52,6 +52,20 @@ describe('desktop application store', () => {
     expect(cheatCommand).not.toHaveBeenCalled()
   })
 
+  it('persists the enemy hit flash duration', async () => {
+    const saveSettings = vi.fn(async (settings) => settings)
+    window.loopstructorDesktop = { saveSettings } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+
+    const saved = await store.setEnemyHitFlash(1.2)
+
+    expect(saved).toBeTruthy()
+    expect(saveSettings).toHaveBeenCalledOnce()
+    expect((saveSettings.mock.calls[0][0] as { enemyHitFlashSeconds?: number }).enemyHitFlashSeconds).toBe(1.2)
+    expect(store.settings?.enemyHitFlashSeconds).toBe(1.2)
+  })
+
   it('persists the reward chest bypass switch', async () => {
     const saveSettings = vi.fn(async (settings) => settings)
     window.loopstructorDesktop = { saveSettings } as unknown as DesktopApi
