@@ -146,6 +146,43 @@ describe('vehicle catalog presentation', () => {
     expect(wrapper.findAll('.level-buttons button')[3].text()).toBe('四星')
   })
 
+  it('grants a star level directly on double click with the selected enchantments', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.79',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.catalog = {
+      vehicles: [
+        vehicle('Shell_ShadowRift_L1', 1, ''),
+        vehicle('Shell_ShadowRift_L2', 2, ''),
+      ],
+      enchantments: [{ id: 'Fetter_Explode', name: '高爆' } as never],
+    }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true, message: '' })
+
+    const wrapper = mountWithTooltip(VehiclesPage, {
+      global: { stubs: { CatalogCard: true, VirtualCatalogGrid: true } },
+    })
+    ;(wrapper.vm as unknown as { enchantments: Record<string, number> }).enchantments = { Fetter_Explode: 3 }
+    await flushPromises()
+
+    const button = wrapper.findAll('.level-buttons button')[1]
+    expect(button.attributes('title')).toContain('双击直接获取')
+    await button.trigger('dblclick')
+    await flushPromises()
+
+    expect(command).toHaveBeenCalledWith('cheat.grantVehicle', {
+      vehicleId: 'Shell_ShadowRift_L2',
+      count: 1,
+      enchantments: [{ enchantmentId: 'Fetter_Explode', level: 3 }],
+    })
+  })
+
   it('grants every star level of the selected vehicle', async () => {
     const store = useAppStore()
     store.connected = true

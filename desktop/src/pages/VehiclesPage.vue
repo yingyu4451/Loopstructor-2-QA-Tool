@@ -89,19 +89,33 @@ function adjustEnchantment(button: 'left' | 'right', item: CatalogItem) {
   const next = button === 'left' ? Math.min(2147483647, current + 1) : Math.max(0, current - 1)
   enchantments.value = { ...enchantments.value, [item.id]: next }
 }
+function selectedEnchantmentPayload() {
+  return Object.entries(enchantments.value)
+    .filter(([, level]) => level > 0)
+    .map(([enchantmentId, level]) => ({ enchantmentId, level }))
+}
 async function grantVehicle() {
   if (!selectedVehicle.value) return
   await store.command('cheat.grantVehicle', {
     vehicleId: selectedVehicle.value.id,
     count: count.value,
-    enchantments: Object.entries(enchantments.value).filter(([, level]) => level > 0).map(([enchantmentId, level]) => ({ enchantmentId, level })),
+    enchantments: selectedEnchantmentPayload(),
   })
 }
 async function grantVehicleAllLevels() {
   if (!selectedVehicle.value) return
   await store.command('cheat.grantVehicleAllLevels', {
     vehicleId: selectedVehicle.value.id,
-    enchantments: Object.entries(enchantments.value).filter(([, level]) => level > 0).map(([enchantmentId, level]) => ({ enchantmentId, level })),
+    enchantments: selectedEnchantmentPayload(),
+  })
+}
+async function grantVehicleLevel(item: CatalogItem) {
+  if (!store.connected || store.writeLocked) return
+  selectedVehicle.value = item
+  await store.command('cheat.grantVehicle', {
+    vehicleId: item.id,
+    count: count.value,
+    enchantments: selectedEnchantmentPayload(),
   })
 }
 async function clearVehicles(command: string, message: string) {
@@ -157,7 +171,9 @@ async function clearVehicles(command: string, message: string) {
                 class="btn btn-sm"
                 :class="{ active: selectedVehicle?.id === item.id }"
                 :aria-pressed="selectedVehicle?.id === item.id"
+                title="双击直接获取该星级；沿用当前数量和已选附魔"
                 @click="selectedVehicle = item"
+                @dblclick="grantVehicleLevel(item)"
               >{{ shapeLabel(item.level) }}</button>
             </div>
           </div>
