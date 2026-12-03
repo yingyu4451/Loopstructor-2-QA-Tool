@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { cloneSettings } from '../settings-clone'
-import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, StarredSaveActionResponse, StarredSaveEntry } from '../types'
+import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry } from '../types'
 import { useUiStore } from './ui'
 
 const persistentCheatOrder: PersistentCheatOption[] = ['baseGodMode', 'mapSkipEnabled', 'enemyIdsVisible', 'enemyBuffsVisible']
@@ -36,6 +36,13 @@ export const useAppStore = defineStore('app', {
     routeInitialized: false,
     connected: false,
     removeHostEvent: undefined as (() => void) | undefined,
+    spawnDraft: {
+      followLevel: true,
+      level: 1,
+      count: 1,
+      radius: 0,
+      points: [],
+    } as SpawnDraft,
   }),
   getters: {
     settings: (state): ManagerSettings | undefined => state.snapshot?.settings,

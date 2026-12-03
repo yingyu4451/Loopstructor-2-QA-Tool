@@ -88,6 +88,30 @@ public sealed class GameplayEnemyCatalogContractTests
         Assert.Contains("UNSAFE_ENEMY_TYPE", spawn);
     }
 
+    [Fact]
+    public void Spawn_TurnsBattleOnAndPreparesTheMonsterForCombat()
+    {
+        string source = ReadBridgeSource();
+        string spawn = ExtractMethod(source, "SpawnEnemy");
+
+        Assert.Contains("EnableBattleState();", spawn);
+        Assert.Contains("PrepareSpawnedEnemyForBattle(spawned.gameObject);", spawn);
+        Assert.True(
+            spawn.IndexOf("PrepareSpawnedEnemyForBattle", StringComparison.Ordinal) <
+            spawn.IndexOf("TryValidateSpawnedEnemy", StringComparison.Ordinal),
+            "The spawned monster must be made combat-ready before it is validated.");
+
+        string battle = ExtractMethod(source, "EnableBattleState", "void EnableBattleState(");
+        Assert.Contains("\"CanBattle\"", battle);
+        Assert.Contains("MetroTD.BattleSystem.BattleManager", source);
+
+        string prepare = ExtractMethod(source, "PrepareSpawnedEnemyForBattle", "void PrepareSpawnedEnemyForBattle(");
+        foreach (string member in new[] { "m_needToBattle", "colliderOn", "m_ignoreAttack", "m_godMode" })
+        {
+            Assert.Contains(member, prepare);
+        }
+    }
+
     private static string[] LoadGameplayEnemyIds(string source)
     {
         int start = source.IndexOf("GameplayEnemyIds =", StringComparison.Ordinal);
@@ -102,9 +126,9 @@ public sealed class GameplayEnemyCatalogContractTests
     }
 
     /// <summary>从源码里截取一个方法体，避免把别的命令文案混进断言。</summary>
-    private static string ExtractMethod(string source, string name)
+    private static string ExtractMethod(string source, string name, string? declaration = null)
     {
-        int signature = source.IndexOf(" " + name + "(", StringComparison.Ordinal);
+        int signature = source.IndexOf(declaration ?? " " + name + "(", StringComparison.Ordinal);
         Assert.True(signature >= 0, name + " was not found.");
         int start = source.IndexOf('{', signature);
         Assert.True(start > signature, name + " body was not found.");

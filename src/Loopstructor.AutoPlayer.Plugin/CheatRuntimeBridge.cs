@@ -335,6 +335,7 @@ internal sealed class CheatRuntimeBridge
     private Type? _basicAiType;
     private Type? _basicAgentType;
     private Type? _battleSystemType;
+    private Type? _battleManagerType;
     private Type? _damageReceiverType;
     private Type? _battleRuntimeHandleType;
     private Type? _blackboardMemoryType;
@@ -451,6 +452,7 @@ internal sealed class CheatRuntimeBridge
         _basicAiType = Require("BasicAI");
         _basicAgentType = Require("MetroTD.AISystem.BasicAgent");
         _battleSystemType = Require("MetroTD.BattleSystem.BattleSystem");
+        _battleManagerType = Require("MetroTD.BattleSystem.BattleManager");
         _damageReceiverType = Require("MetroTD.BattleSystem.DamageReceiver");
         _battleRuntimeHandleType = Require("MetroTD.BattleSystem.BattleSystemRuntimeHandle");
         _blackboardMemoryType = Require("ActFramework_ByHZR.BasicUtil.BlackboardMemory");
@@ -2898,6 +2900,10 @@ internal sealed class CheatRuntimeBridge
             return CheatExecutionResult.Fail("Boss 波期间不允许额外生成怪物，以免破坏 Boss 结算账本。", "BOSS_WAVE_SPAWN_BLOCKED");
         }
 
+        // 非波次期间 BattleManager.CanBattle 为 false，战车武器会直接跳过攻击；
+        // 生成怪物前把战斗状态打开，保证召唤出来的怪物立刻能被战车锁定。
+        EnableBattleState();
+
         JArray created = new();
         string failureReason = string.Empty;
 
@@ -2922,6 +2928,10 @@ internal sealed class CheatRuntimeBridge
                 failureReason = "游戏对象池拒绝了后续怪物生成请求。";
                 break;
             }
+
+            // 正式出怪时的 prefab 状态未必适合直接召唤：部分怪物 m_needToBattle=0、
+            // colliderOn=0，或受击组件带无敌。这里把运行时状态改成可交战，再走校验。
+            PrepareSpawnedEnemyForBattle(spawned.gameObject);
 
             if (!TryValidateSpawnedEnemy(
                     spawned.gameObject,
@@ -6303,6 +6313,89 @@ internal sealed class CheatRuntimeBridge
         foreach (Transform child in gameObject.GetComponentsInChildren<Transform>(true))
         {
             child.gameObject.layer = enemyLayer;
+        }
+    }
+
+    /// <summary>
+    /// 非波次期间 <c>BattleManager.CanBattle</c> 为 false 时，战车武器会在
+    /// <c>AttackBehaviour</c> 里直接跳过攻击；召唤怪物前把战斗状态打开。
+    /// </summary>
+    private void EnableBattleState()
+    {
+        object? battleManager;
+        try
+        {
+            battleManager = TryGetSingleton(_battleManagerType!);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (battleManager == null || GetMember(battleManager, "CanBattle") is true) return;
+        try
+        {
+            SetMemberValue(battleManager, "CanBattle", true);
+        }
+        catch
+        {
+            // 旧版本没有这个成员时保持游戏原状态，不影响生成本身。
+        }
+    }
+
+    /// <summary>
+    /// 把召唤出来的怪物改成可交战状态：部分预制体在正式出怪流程里由巢穴/波次改写状态，
+    /// 直接召唤时仍是 <c>NeedToBattle=false</c>、碰撞器关闭或受击组件带无敌标记。
+    /// </summary>
+    private void PrepareSpawnedEnemyForBattle(GameObject gameObject)
+    {
+        Component? ai = gameObject.GetComponent(_basicAiType!);
+        if (ai != null)
+        {
+            try
+            {
+                SetFieldDeep(ai, "m_needToBattle", true);
+            }
+            catch
+            {
+                // 旧版本字段名不同时由后续校验如实拒绝。
+            }
+
+            try
+            {
+                SetMemberValue(ai, "colliderOn", true);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                FindMethod(ai.GetType(), "SetCollider", typeof(bool))?.Invoke(ai, new object[] { true });
+            }
+            catch
+            {
+            }
+        }
+
+        Component? receiver = gameObject.GetComponent(_damageReceiverType!);
+        if (receiver != null)
+        {
+            try
+            {
+                SetFieldDeep(receiver, "m_ignoreAttack", false);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                SetFieldDeep(receiver, "m_godMode", false);
+            }
+            catch
+            {
+            }
         }
     }
 

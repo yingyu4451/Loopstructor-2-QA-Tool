@@ -4,6 +4,22 @@ export type SkinId = 'skyspine'
 export type CatalogPoolMode = 'all' | 'configured'
 export type PersistentCheatOption = 'baseGodMode' | 'mapSkipEnabled' | 'enemyIdsVisible' | 'enemyBuffsVisible'
 
+export interface SpawnPointDraft {
+  id: string
+  pointId: string
+  x: number | ''
+  y: number | ''
+  z: number | ''
+}
+
+export interface SpawnDraft {
+  followLevel: boolean
+  level: number
+  count: number
+  radius: number
+  points: SpawnPointDraft[]
+}
+
 export interface ManagerSettings {
   gameRoot: string
   unityProjectRoot?: string

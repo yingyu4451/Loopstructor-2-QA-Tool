@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.132
+./scripts/package.ps1 -Version 0.6.133
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.132-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.132-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.133-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.133-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.132",
+  "version": "0.6.133",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.132-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.133-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.131",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.131-to-0.6.132-win-x64.delta.zip",
+      "fromVersion": "0.6.132",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.132-to-0.6.133-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.132
-git push origin v0.6.132
+git tag v0.6.133
+git push origin v0.6.133
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.132
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.133
+
+- 「生成」页不再默认带一个 0/0/0 生成位置：初始没有位置行，点「添加位置」后坐标留空，只有三个坐标都填全（或游戏内选点）才计入生成位置，未填完的行不会发给游戏。
+- 召唤怪物时同步打开游戏内战斗状态（`BattleManager.CanBattle`），并把怪物运行时改成可交战（`NeedToBattle`、碰撞器、受击组件的无视/无敌标记）；此前在非波次/调整状态后召唤，战车武器会直接跳过攻击。
+- 「生成」页的自定义等级、数量、散布半径与生成位置改为跨页面切换保留；切到别的页再回来不再把自定义等级重置为 1。
+- 测试：.NET 757、desktop vitest 66、node:test 10；Release 构建 0 警告。
 
 ### 0.6.132
 

@@ -1,0 +1,90 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { mountWithTooltip } from './helpers/mount'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import SpawnPage from '../src/pages/SpawnPage.vue'
+import { useAppStore } from '../src/stores/app'
+
+const crawler = {
+  id: 'Crawler',
+  enumName: 'Crawler',
+  name: '触须缚爆虫',
+  groupKey: '怪物',
+  groupName: '怪物',
+  order: 0,
+}
+
+const pickerStub = {
+  name: 'VirtualCatalogGrid',
+  props: ['items', 'selectedIds', 'disabled', 'searchTerm'],
+  emits: ['invoke'],
+  template: '<button class="pick" type="button" @click="$emit(\'invoke\', null, items[0])">pick</button>',
+}
+
+function mountPage() {
+  return mountWithTooltip(SpawnPage, {
+    global: { stubs: { VirtualCatalogGrid: pickerStub } },
+  })
+}
+
+function buttonByText(wrapper: ReturnType<typeof mountPage>, text: string) {
+  const button = wrapper.findAll('button').find((item) => item.text().includes(text))
+  if (!button) throw new Error('button not found: ' + text)
+  return button
+}
+
+describe('spawn page draft and positions', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('starts without a default 0,0,0 spawn point', () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+
+    const wrapper = mountPage()
+
+    expect(wrapper.findAll('.coordinate-row')).toHaveLength(0)
+    expect(buttonByText(wrapper, '生成怪物').attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the custom level when switching away and back', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+
+    const first = mountPage()
+    await first.get('input[name="follow-current-level"]').setValue(false)
+    await first.get('input[name="spawn-level"]').setValue('42')
+    first.unmount()
+
+    const second = mountPage()
+    expect((second.get('input[name="spawn-level"]').element as HTMLInputElement).value).toBe('42')
+    expect((second.get('input[name="follow-current-level"]').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('sends only spawn points that have complete coordinates', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const wrapper = mountPage()
+    await wrapper.get('.pick').trigger('click')
+    await buttonByText(wrapper, '添加位置').trigger('click')
+    await buttonByText(wrapper, '添加位置').trigger('click')
+
+    const rows = wrapper.findAll('.coordinate-row')
+    expect(rows).toHaveLength(2)
+    const x = rows[0].findAll('input')
+    await x[0].setValue('12.5')
+    await x[1].setValue('-4')
+    await x[2].setValue('0')
+
+    await buttonByText(wrapper, '生成怪物').trigger('click')
+
+    expect(command).toHaveBeenCalledWith('cheat.spawnEnemy', expect.objectContaining({
+      enemyId: 'Crawler',
+      pointIds: [],
+      points: [{ pointId: undefined, x: 12.5, y: -4, z: 0 }],
+    }))
+  })
+})
