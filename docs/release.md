@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.130
+./scripts/package.ps1 -Version 0.6.131
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.130-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.130-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.131-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.131-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.130",
+  "version": "0.6.131",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.130-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.131-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.129",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.129-to-0.6.130-win-x64.delta.zip",
+      "fromVersion": "0.6.130",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.130-to-0.6.131-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.130
-git push origin v0.6.130
+git tag v0.6.131
+git push origin v0.6.131
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,11 @@ git push origin v0.6.130
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.131
+
+- 「战车」页目录改为每行固定两辆（原先按宽度自适应，常见宽度下会排三辆），卡片加宽后羁绊图标与星级按钮不再挤在一起；无匹配结果时提示占满整行。
+- 测试：.NET 752、desktop vitest 63、node:test 10；Release 构建 0 警告。
 
 ### 0.6.130
 
