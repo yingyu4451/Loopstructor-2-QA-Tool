@@ -32,6 +32,10 @@ function buttonByText(wrapper: ReturnType<typeof mountPage>, text: string) {
   return button
 }
 
+async function openAttributes(wrapper: ReturnType<typeof mountPage>) {
+  await buttonByText(wrapper, '生成属性').trigger('click')
+}
+
 describe('spawn page draft and positions', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
@@ -54,11 +58,13 @@ describe('spawn page draft and positions', () => {
     const first = mountPage()
     await first.get('input[name="follow-current-level"]').setValue(false)
     await first.get('input[name="spawn-level"]').setValue('42')
+    await openAttributes(first)
     await first.get('input[name="spawn-health"]').setValue('100000')
     first.unmount()
 
     const second = mountPage()
     expect((second.get('input[name="spawn-level"]').element as HTMLInputElement).value).toBe('42')
+    await openAttributes(second)
     expect((second.get('input[name="spawn-health"]').element as HTMLInputElement).value).toBe('100000')
     expect((second.get('input[name="follow-current-level"]').element as HTMLInputElement).checked).toBe(false)
   })
@@ -103,6 +109,7 @@ describe('spawn page draft and positions', () => {
     await coordinates[0].setValue('0')
     await coordinates[1].setValue('0')
     await coordinates[2].setValue('0')
+    await openAttributes(wrapper)
     await wrapper.get('input[name="spawn-health"]').setValue('100000')
     await wrapper.get('input[name="spawn-move-speed"]').setValue('0')
 

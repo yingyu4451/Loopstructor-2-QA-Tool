@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { BugPlay, Crosshair, Plus, Search, Trash2 } from '../icons'
+import { BugPlay, Crosshair, Plus, Search, Settings, Trash2 } from '../icons'
 import { useAppStore } from '../stores/app'
 import type { CatalogItem, SpawnPointDraft } from '../types'
 import VirtualCatalogGrid from '../components/VirtualCatalogGrid.vue'
@@ -11,6 +11,7 @@ const search = ref('')
 const selected = ref<CatalogItem>()
 const draft = store.spawnDraft
 const points = computed(() => store.spawnDraft.points)
+const showAttributes = ref(false)
 const captureState = computed(() => store.cheatState?.spawnPointCapture ?? {})
 const enemies = computed(() => {
   const term = search.value.trim().toLocaleLowerCase()
@@ -24,6 +25,16 @@ function isUsablePoint(point: SpawnPointDraft) {
   return isFiniteCoordinate(point.x) && isFiniteCoordinate(point.y) && isFiniteCoordinate(point.z)
 }
 const usablePoints = computed(() => points.value.filter(isUsablePoint))
+const overrideCount = computed(() => {
+  const values = [draft.overrides.health, draft.overrides.moveSpeed, draft.overrides.generalAttackDamage, draft.overrides.attackRange]
+  return values.filter((value) => typeof value === 'number' && Number.isFinite(value)).length
+})
+function clearOverrides() {
+  draft.overrides.health = ''
+  draft.overrides.moveSpeed = ''
+  draft.overrides.generalAttackDamage = ''
+  draft.overrides.attackRange = ''
+}
 function addPoint() {
   points.value.push({ id: createId(), pointId: '', x: '', y: '', z: '' })
 }
@@ -58,6 +69,7 @@ async function spawn() {
   if (!selected.value) return
   const usable = usablePoints.value
   if (usable.length === 0) return
+  showAttributes.value = false
   const pointIds = usable.filter((point) => point.pointId).map((point) => point.pointId)
   const attributeOverrides: Record<string, number> = {}
   const overrides: Array<[string, number | '']> = [
@@ -108,10 +120,6 @@ onBeforeUnmount(() => {
         <label>自定义等级<input v-model.number="draft.level" class="input input-bordered" name="spawn-level" autocomplete="off" type="number" inputmode="numeric" min="1" max="200" :disabled="draft.followLevel" /></label>
         <label>数量<input v-model.number="draft.count" class="input input-bordered" name="spawn-count" autocomplete="off" type="number" inputmode="numeric" min="1" max="100" /></label>
         <label>散布半径<input v-model.number="draft.radius" class="input input-bordered" name="spawn-radius" autocomplete="off" type="number" inputmode="decimal" min="0" step="0.5" /></label>
-        <label>最大生命<input v-model.number="draft.overrides.health" class="input input-bordered" name="spawn-health" autocomplete="off" type="number" inputmode="decimal" min="1" step="1" placeholder="默认" /></label>
-        <label>移动速度<input v-model.number="draft.overrides.moveSpeed" class="input input-bordered" name="spawn-move-speed" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
-        <label>攻击力<input v-model.number="draft.overrides.generalAttackDamage" class="input input-bordered" name="spawn-attack-damage" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
-        <label>攻击范围<input v-model.number="draft.overrides.attackRange" class="input input-bordered" name="spawn-attack-range" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
       </div>
       <div class="spawn-point-heading"><div><h3>生成位置</h3><small>{{ captureState.message || (points.length === 0 ? '还没有生成位置：添加位置或按住左 Alt 在游戏内选点。' : '手工输入，或按住左 Alt 在游戏内选点。') }}</small></div><div class="action-bar"><button class="btn btn-outline btn-sm button secondary compact" :disabled="!store.connected" @click="capture"><Crosshair :size="16" />{{ captureState.state === 'armed' ? '取消选点' : '游戏内选点' }}</button><button class="btn btn-square btn-error btn-sm icon-button danger-icon" aria-label="清空生成点" :disabled="points.length === 0" @click="clearPoints"><Trash2 :size="16" /></button></div></div>
       <div class="spawn-point-list">
@@ -123,7 +131,26 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="action-bar between">
-        <button class="btn btn-outline btn-sm button secondary compact" @click="addPoint"><Plus :size="16" />添加位置</button>
+        <div class="spawn-left-actions">
+          <button class="btn btn-outline btn-sm button secondary compact" @click="addPoint"><Plus :size="16" />添加位置</button>
+          <div class="spawn-attribute-anchor">
+            <button class="btn btn-outline btn-sm button secondary compact" type="button" :aria-expanded="showAttributes" aria-controls="spawn-attribute-popover" @click="showAttributes = !showAttributes">
+              <Settings :size="16" />生成属性<span v-if="overrideCount > 0" class="spawn-attribute-count">{{ overrideCount }}</span>
+            </button>
+            <div v-if="showAttributes" id="spawn-attribute-popover" class="spawn-attribute-popover" role="dialog" aria-label="生成属性">
+              <div class="form-grid two-columns">
+                <label>最大生命<input v-model.number="draft.overrides.health" class="input input-bordered" name="spawn-health" autocomplete="off" type="number" inputmode="decimal" min="1" step="1" placeholder="默认" /></label>
+                <label>移动速度<input v-model.number="draft.overrides.moveSpeed" class="input input-bordered" name="spawn-move-speed" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
+                <label>攻击力<input v-model.number="draft.overrides.generalAttackDamage" class="input input-bordered" name="spawn-attack-damage" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
+                <label>攻击范围<input v-model.number="draft.overrides.attackRange" class="input input-bordered" name="spawn-attack-range" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
+              </div>
+              <div class="action-bar right">
+                <button class="btn btn-ghost btn-xs button secondary compact" type="button" @click="clearOverrides">清空</button>
+                <button class="btn btn-primary btn-xs button primary compact" type="button" @click="showAttributes = false">完成</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <button class="btn btn-primary button primary" :disabled="!store.connected || !selected || usablePoints.length === 0 || store.writeLocked" @click="spawn"><BugPlay :size="18" />生成怪物</button>
       </div>
     </section>

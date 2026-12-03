@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.134
+./scripts/package.ps1 -Version 0.6.135
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.134-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.134-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.135-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.135-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.134",
+  "version": "0.6.135",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.134-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.135-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
       "fromVersion": "0.6.133",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.133-to-0.6.134-win-x64.delta.zip",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.133-to-0.6.135-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.134
-git push origin v0.6.134
+git tag v0.6.135
+git push origin v0.6.135
 ```
 
 ## 升级 BepInEx
@@ -198,8 +198,9 @@ git push origin v0.6.134
 
 ## 版本记录
 
-### 0.6.134
+### 0.6.135
 
+- 生成属性改为「生成属性」浮动面板：最大生命、移动速度、攻击力、攻击范围，不占生成页卡片高度，980×680 与 125% 缩放下不再溢出。（0.6.134 的生成属性初版因该溢出未发布，由本版取代。）
 - 「生成」页新增生成属性：最大生命、移动速度、攻击力、攻击范围，留空沿用默认；生成时立即写入怪物运行时属性，最大生命会同步把当前生命补满，移动速度填 0 即可让怪物生成后原地不动。
 - 新增 `cheat.spawnEnemy` 的 `attributeOverrides` 参数（只接受 `BattleMemoryEnum` 白名单属性）；某个属性在该怪物上不存在时不影响生成，结果里会列出未生效项。
 - 生成属性与自定义等级、数量、散布半径、位置一样跨页面保留。
