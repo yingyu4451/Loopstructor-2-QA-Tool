@@ -17,6 +17,12 @@ export interface SpawnDraft {
   level: number
   count: number
   radius: number
+  overrides: {
+    health: number | ''
+    moveSpeed: number | ''
+    generalAttackDamage: number | ''
+    attackRange: number | ''
+  }
   points: SpawnPointDraft[]
 }
 

@@ -21,6 +21,7 @@ internal sealed class CheatRuntimeBridge
     private const int MaxRemoveAllRelicsPerFrame = 1;
     private const int MaxSpawnCount = 10;
     private const int MaxSpawnPointCount = 12;
+    private const int MaxSpawnAttributeOverrides = 6;
     private const int MaxTotalSpawnCount = 50;
     private const float DefaultSpawnRadius = 6f;
     private const float MaxSpawnRadius = 50f;
@@ -2862,6 +2863,16 @@ internal sealed class CheatRuntimeBridge
             return CheatExecutionResult.Fail(configurationReason, "UNSAFE_ENEMY_CONFIGURATION");
         }
 
+        Dictionary<string, double> attributeOverrides;
+        try
+        {
+            attributeOverrides = ReadSpawnAttributeOverrides(arguments);
+        }
+        catch (Exception exception)
+        {
+            return CheatExecutionResult.Fail(Unwrap(exception).Message, "INVALID_ENEMY_ATTRIBUTE");
+        }
+
         object creator = GetRequiredSingleton(_agentCreatorType!, "AgentCreator");
         MethodInfo? create = FindMethod(
             creator.GetType(),
@@ -2905,6 +2916,7 @@ internal sealed class CheatRuntimeBridge
         EnableBattleState();
 
         JArray created = new();
+        JArray attributeWarnings = new();
         string failureReason = string.Empty;
 
         for (int index = 0; index < count; index++)
@@ -2947,6 +2959,15 @@ internal sealed class CheatRuntimeBridge
 
             EnemyTarget validatedTarget = target!;
             Component ai = validatedTarget.Ai;
+            JObject appliedAttributes = ApplySpawnAttributeOverrides(
+                validatedTarget,
+                attributeOverrides,
+                out string attributeWarning);
+            if (!string.IsNullOrWhiteSpace(attributeWarning))
+            {
+                attributeWarnings.Add(attributeWarning);
+            }
+
             if (!activeWave)
             {
                 DisableEnemyDeathMessage(ai.gameObject);
@@ -2961,7 +2982,8 @@ internal sealed class CheatRuntimeBridge
                 ["runtimeId"] = validatedTarget.RuntimeId,
                 ["instanceId"] = ai.gameObject.GetInstanceID(),
                 ["enemyId"] = enemyId,
-                ["position"] = VectorData(spawnPosition)
+                ["position"] = VectorData(spawnPosition),
+                ["attributeOverrides"] = appliedAttributes
             });
         }
 
@@ -2981,10 +3003,13 @@ internal sealed class CheatRuntimeBridge
             ["spawnRadius"] = spawnRadius,
             ["minimumSpacing"] = MinimumSpawnSpacing,
             ["enemies"] = created,
+            ["attributeOverrides"] = BuildSpawnAttributeRequest(attributeOverrides),
+            ["attributeWarnings"] = attributeWarnings,
             ["countedInActiveWave"] = activeWave,
             ["failureReason"] = failureReason
         };
         string message = $"已在 {spawnCenters.Count} 个位置按关卡属性等级 {level + 1} 分散生成 {created.Count}/{count} 个 {enemyId}。";
+        if (attributeWarnings.Count > 0) message += " " + attributeWarnings[0];
         if (created.Count == count) return CheatExecutionResult.Changed(message, data);
         return created.Count > 0
             ? CheatExecutionResult.Partial(message + " " + failureReason, data)
@@ -6397,6 +6422,100 @@ internal sealed class CheatRuntimeBridge
             {
             }
         }
+    }
+
+    /// <summary>读取生成属性覆盖：键必须是 BattleMemoryEnum 的稳定名字，值必须是有限数字。</summary>
+    private Dictionary<string, double> ReadSpawnAttributeOverrides(JObject arguments)
+    {
+        Dictionary<string, double> result = new(StringComparer.Ordinal);
+        if (arguments["attributeOverrides"] is not JObject overrides) return result;
+        foreach (JProperty property in overrides.Properties())
+        {
+            if (!TryParseBattleMemoryId(property.Name, out _))
+            {
+                throw new InvalidOperationException("不支持的怪物属性：" + property.Name + "。");
+            }
+
+            double value;
+            try
+            {
+                value = Convert.ToDouble(property.Value, CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                throw new InvalidOperationException("怪物属性 " + property.Name + " 必须是数字。");
+            }
+
+            if (!double.IsFinite(value) || Math.Abs(value) > MaxAttributeMagnitude)
+            {
+                throw new InvalidOperationException("怪物属性 " + property.Name + " 超出允许范围。");
+            }
+
+            if (string.Equals(property.Name, "health", StringComparison.Ordinal) && value < 1d)
+            {
+                throw new InvalidOperationException("最大生命必须大于或等于 1。");
+            }
+
+            result[property.Name] = value;
+        }
+
+        if (result.Count > MaxSpawnAttributeOverrides)
+        {
+            throw new InvalidOperationException($"一次最多设置 {MaxSpawnAttributeOverrides} 个生成属性。");
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// 召唤成功后应用生成属性；最大生命会同步把当前生命补满，
+    /// 避免刚生成时显示旧血量或按旧上限折算。
+    /// </summary>
+    private JObject ApplySpawnAttributeOverrides(
+        EnemyTarget target,
+        IReadOnlyDictionary<string, double> overrides,
+        out string warning)
+    {
+        JObject applied = new();
+        warning = string.Empty;
+        if (overrides.Count == 0 || target.Ai == null) return applied;
+
+        List<string> failures = new();
+        foreach (KeyValuePair<string, double> pair in overrides)
+        {
+            try
+            {
+                JObject change = ModifyObjectAttribute(target.Ai, pair.Key, pair.Value, isEnemy: true, target.Receiver);
+                if (string.Equals(pair.Key, "health", StringComparison.Ordinal) && target.Receiver != null)
+                {
+                    double maximum = Math.Max(1d, GetNumber(target.Receiver, "HealthMax"));
+                    FindMethod(target.Receiver.GetType(), "SetHealth", typeof(float))
+                        ?.Invoke(target.Receiver, new object[] { (float)maximum });
+                    change["healthMax"] = maximum;
+                    change["health"] = GetNumber(target.Receiver, "Health");
+                }
+
+                applied[pair.Key] = change;
+            }
+            catch (Exception exception)
+            {
+                failures.Add(ResolveAttributeDisplayName(pair.Key) + "：" + Unwrap(exception).Message);
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            warning = "以下生成属性未生效：" + string.Join("；", failures);
+        }
+
+        return applied;
+    }
+
+    private static JObject BuildSpawnAttributeRequest(IReadOnlyDictionary<string, double> overrides)
+    {
+        JObject result = new();
+        foreach (KeyValuePair<string, double> pair in overrides) result[pair.Key] = pair.Value;
+        return result;
     }
 
     private bool TryValidateSpawnedEnemy(

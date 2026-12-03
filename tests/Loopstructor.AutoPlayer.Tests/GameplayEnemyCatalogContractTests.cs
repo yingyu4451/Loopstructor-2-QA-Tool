@@ -112,6 +112,27 @@ public sealed class GameplayEnemyCatalogContractTests
         }
     }
 
+    [Fact]
+    public void Spawn_AppliesAttributeOverridesAndFillsHealthToTheNewMaximum()
+    {
+        string source = ReadBridgeSource();
+        string spawn = ExtractMethod(source, "SpawnEnemy");
+        Assert.Contains("\"attributeOverrides\"", spawn);
+        Assert.Contains("ReadSpawnAttributeOverrides(arguments)", spawn);
+        Assert.Contains("ApplySpawnAttributeOverrides(", spawn);
+
+        string read = ExtractMethod(source, "ReadSpawnAttributeOverrides", "Dictionary<string, double> ReadSpawnAttributeOverrides(");
+        Assert.Contains("TryParseBattleMemoryId", read);
+        Assert.Contains("\"health\"", read);
+        Assert.Contains("MaxSpawnAttributeOverrides", read);
+
+        string apply = ExtractMethod(source, "ApplySpawnAttributeOverrides", "JObject ApplySpawnAttributeOverrides(");
+        Assert.Contains("ModifyObjectAttribute", apply);
+        Assert.Contains("\"health\"", apply);
+        Assert.Contains("\"SetHealth\"", apply);
+        Assert.Contains("\"HealthMax\"", apply);
+    }
+
     private static string[] LoadGameplayEnemyIds(string source)
     {
         int start = source.IndexOf("GameplayEnemyIds =", StringComparison.Ordinal);

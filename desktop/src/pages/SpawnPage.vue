@@ -59,6 +59,16 @@ async function spawn() {
   const usable = usablePoints.value
   if (usable.length === 0) return
   const pointIds = usable.filter((point) => point.pointId).map((point) => point.pointId)
+  const attributeOverrides: Record<string, number> = {}
+  const overrides: Array<[string, number | '']> = [
+    ['health', draft.overrides.health],
+    ['moveSpeed', draft.overrides.moveSpeed],
+    ['generalAttackDamage', draft.overrides.generalAttackDamage],
+    ['attackRange', draft.overrides.attackRange],
+  ]
+  for (const [id, value] of overrides) {
+    if (typeof value === 'number' && Number.isFinite(value)) attributeOverrides[id] = value
+  }
   await store.command('cheat.spawnEnemy', {
     enemyId: selected.value.id,
     enumName: selected.value.enumName,
@@ -69,6 +79,7 @@ async function spawn() {
     spawnRadius: draft.radius,
     pointIds,
     points: usable.map(({ pointId, x, y, z }) => ({ pointId: pointId || undefined, x: Number(x), y: Number(y), z: Number(z) })),
+    ...(Object.keys(attributeOverrides).length > 0 ? { attributeOverrides } : {}),
   })
 }
 let capturePoll: number | undefined
@@ -97,6 +108,10 @@ onBeforeUnmount(() => {
         <label>自定义等级<input v-model.number="draft.level" class="input input-bordered" name="spawn-level" autocomplete="off" type="number" inputmode="numeric" min="1" max="200" :disabled="draft.followLevel" /></label>
         <label>数量<input v-model.number="draft.count" class="input input-bordered" name="spawn-count" autocomplete="off" type="number" inputmode="numeric" min="1" max="100" /></label>
         <label>散布半径<input v-model.number="draft.radius" class="input input-bordered" name="spawn-radius" autocomplete="off" type="number" inputmode="decimal" min="0" step="0.5" /></label>
+        <label>最大生命<input v-model.number="draft.overrides.health" class="input input-bordered" name="spawn-health" autocomplete="off" type="number" inputmode="decimal" min="1" step="1" placeholder="默认" /></label>
+        <label>移动速度<input v-model.number="draft.overrides.moveSpeed" class="input input-bordered" name="spawn-move-speed" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
+        <label>攻击力<input v-model.number="draft.overrides.generalAttackDamage" class="input input-bordered" name="spawn-attack-damage" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
+        <label>攻击范围<input v-model.number="draft.overrides.attackRange" class="input input-bordered" name="spawn-attack-range" autocomplete="off" type="number" inputmode="decimal" step="0.1" placeholder="默认" /></label>
       </div>
       <div class="spawn-point-heading"><div><h3>生成位置</h3><small>{{ captureState.message || (points.length === 0 ? '还没有生成位置：添加位置或按住左 Alt 在游戏内选点。' : '手工输入，或按住左 Alt 在游戏内选点。') }}</small></div><div class="action-bar"><button class="btn btn-outline btn-sm button secondary compact" :disabled="!store.connected" @click="capture"><Crosshair :size="16" />{{ captureState.state === 'armed' ? '取消选点' : '游戏内选点' }}</button><button class="btn btn-square btn-error btn-sm icon-button danger-icon" aria-label="清空生成点" :disabled="points.length === 0" @click="clearPoints"><Trash2 :size="16" /></button></div></div>
       <div class="spawn-point-list">

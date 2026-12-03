@@ -54,10 +54,12 @@ describe('spawn page draft and positions', () => {
     const first = mountPage()
     await first.get('input[name="follow-current-level"]').setValue(false)
     await first.get('input[name="spawn-level"]').setValue('42')
+    await first.get('input[name="spawn-health"]').setValue('100000')
     first.unmount()
 
     const second = mountPage()
     expect((second.get('input[name="spawn-level"]').element as HTMLInputElement).value).toBe('42')
+    expect((second.get('input[name="spawn-health"]').element as HTMLInputElement).value).toBe('100000')
     expect((second.get('input[name="follow-current-level"]').element as HTMLInputElement).checked).toBe(false)
   })
 
@@ -85,6 +87,29 @@ describe('spawn page draft and positions', () => {
       enemyId: 'Crawler',
       pointIds: [],
       points: [{ pointId: undefined, x: 12.5, y: -4, z: 0 }],
+    }))
+  })
+
+  it('sends only the spawn attributes that were filled', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const wrapper = mountPage()
+    await wrapper.get('.pick').trigger('click')
+    await buttonByText(wrapper, '添加位置').trigger('click')
+    const coordinates = wrapper.findAll('.coordinate-row input')
+    await coordinates[0].setValue('0')
+    await coordinates[1].setValue('0')
+    await coordinates[2].setValue('0')
+    await wrapper.get('input[name="spawn-health"]').setValue('100000')
+    await wrapper.get('input[name="spawn-move-speed"]').setValue('0')
+
+    await buttonByText(wrapper, '生成怪物').trigger('click')
+
+    expect(command).toHaveBeenCalledWith('cheat.spawnEnemy', expect.objectContaining({
+      attributeOverrides: { health: 100000, moveSpeed: 0 },
     }))
   })
 })
