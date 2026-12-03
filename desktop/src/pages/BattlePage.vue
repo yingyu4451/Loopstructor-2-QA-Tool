@@ -2,7 +2,7 @@
 
 type CheckboxInput = { checked: boolean }
 import { computed, ref, watch } from 'vue'
-import { Eye, FastForward, Gift, Keyboard, Map, Settings, Shield, Skull, Sparkles } from '../icons'
+import { Activity, Eye, FastForward, Gift, Keyboard, Map, Settings, Shield, Skull, Sparkles } from '../icons'
 import { useAppStore } from '../stores/app'
 import type { PersistentCheatOption } from '../types'
 const store = useAppStore()
@@ -72,6 +72,46 @@ async function toggleRewardChestBypass(value: boolean, input: CheckboxInput) {
   const saved = await store.setRewardChestBypass(value)
   if (!saved) input.checked = !value
 }
+
+const speedPresets = [0.5, 1, 2, 3, 5] as const
+const gameSpeedOverrideEnabled = computed(() => store.settings?.gameSpeedOverrideEnabled === true)
+const appliedSpeed = computed(() => store.settings?.gameSpeedValue ?? 1)
+const liveTimeSpeed = computed(() => (typeof store.cheatState?.timeSpeed === 'number' ? store.cheatState.timeSpeed as number : undefined))
+const customSpeed = ref(1)
+watch(
+  () => store.settings?.gameSpeedValue,
+  (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) customSpeed.value = value
+  },
+  { immediate: true },
+)
+const speedDisabled = computed(() => store.writeLocked || !store.cheatEnabled)
+const speedStateLabel = computed(() => {
+  if (!store.cheatEnabled) return '等待作弊连接'
+  if (gameSpeedOverrideEnabled.value) {
+    return liveTimeSpeed.value !== undefined && Math.abs(liveTimeSpeed.value - appliedSpeed.value) > 0.0001
+      ? `接管中 · 游戏内 ${formatSpeed(liveTimeSpeed.value)}×`
+      : `工具接管 ${formatSpeed(appliedSpeed.value)}×`
+  }
+  return liveTimeSpeed.value !== undefined ? `跟随游戏 ${formatSpeed(liveTimeSpeed.value)}×` : '跟随游戏'
+})
+const speedStateClass = computed(() => {
+  if (!store.cheatEnabled) return ''
+  if (!gameSpeedOverrideEnabled.value) return ''
+  return liveTimeSpeed.value !== undefined && Math.abs(liveTimeSpeed.value - appliedSpeed.value) <= 0.0001 ? 'online' : 'warning'
+})
+function formatSpeed(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+}
+async function applySpeed(value: number) {
+  const next = Math.min(20, Math.max(0.05, Math.round(Number(value) * 100) / 100))
+  if (!Number.isFinite(next)) return
+  customSpeed.value = next
+  await store.setGameSpeed(true, next)
+}
+async function followGameSpeed() {
+  await store.setGameSpeed(false)
+}
 </script>
 
 <template>
@@ -109,6 +149,23 @@ async function toggleRewardChestBypass(value: boolean, input: CheckboxInput) {
       </div>
     </section>
     <section class="card battle-section mechanical-section" :class="{ mutationLocked: store.writeLocked }">
+      <header class="section-heading"><div class="heading-with-icon"><Activity :size="21" /><div><h2>游戏速度</h2><p>直接改游戏时间倍率，关闭后交还给游戏。</p></div></div></header>
+      <div class="battle-action-grid">
+        <div class="speed-control">
+          <span><strong>时间倍率</strong><small>0.05–20 倍；倒计时、敌人移动与动画同步变化</small></span>
+          <div class="speed-presets" role="group" aria-label="游戏速度预设">
+            <button v-for="preset in speedPresets" :key="preset" type="button" class="speed-preset" :class="{ active: gameSpeedOverrideEnabled && Math.abs(appliedSpeed - preset) < 0.0001 }" :aria-pressed="gameSpeedOverrideEnabled && Math.abs(appliedSpeed - preset) < 0.0001" :disabled="speedDisabled" @click="applySpeed(preset)">{{ formatSpeed(preset) }}×</button>
+          </div>
+          <div class="speed-custom">
+            <input v-model.number="customSpeed" class="speed-input" name="game-speed" type="number" inputmode="decimal" min="0.05" max="20" step="0.05" aria-label="自定义游戏速度倍率" :disabled="speedDisabled" @keydown.enter="applySpeed(customSpeed)" />
+            <button type="button" class="speed-apply" :disabled="speedDisabled" @click="applySpeed(customSpeed)">应用</button>
+          </div>
+          <button type="button" class="speed-follow" :disabled="speedDisabled || !gameSpeedOverrideEnabled" @click="followGameSpeed">跟随游戏</button>
+          <span class="status-badge" :class="speedStateClass">{{ speedStateLabel }}</span>
+        </div>
+      </div>
+    </section>
+    <section class="card battle-section mechanical-section" :class="{ mutationLocked: store.writeLocked }">
       <header class="section-heading"><div class="heading-with-icon"><Keyboard :size="21" /><div><h2>游戏内快捷键</h2><p>与开发者模式一致。</p></div></div></header>
       <div class="battle-action-grid">
         <label class="action-toggle"><Keyboard :size="19" /><span><strong>启用 F / F1</strong><small>F 清除当前所有怪物；F1 结束当前波次</small></span><input class="checkbox checkbox-success" name="game-hotkeys" type="checkbox" :checked="hotkeysEnabled" :disabled="store.writeLocked" @change="toggleHotkeys(($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)" /></label>
@@ -134,4 +191,3 @@ async function toggleRewardChestBypass(value: boolean, input: CheckboxInput) {
     </section>
   </div>
 </template>
-

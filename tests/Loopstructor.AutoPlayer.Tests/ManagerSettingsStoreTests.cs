@@ -355,6 +355,8 @@ public sealed class ManagerSettingsStoreTests
             ManagerSettings settings = new()
             {
                 CatalogPoolMode = "CONFIGURED",
+                GameSpeedOverrideEnabled = true,
+                GameSpeedValue = 99f,
                 PersistentCheats = new List<string>
                 {
                     "mapSkipEnabled",
@@ -370,6 +372,8 @@ public sealed class ManagerSettingsStoreTests
 
             Assert.Empty(warning);
             Assert.Equal(CheatCatalogPoolModes.Configured, reloaded.CatalogPoolMode);
+            Assert.True(reloaded.GameSpeedOverrideEnabled);
+            Assert.Equal(20f, reloaded.GameSpeedValue, 3);
             Assert.Equal(
                 new[] { "baseGodMode", "mapSkipEnabled", "enemyIdsVisible" },
                 reloaded.PersistentCheats);

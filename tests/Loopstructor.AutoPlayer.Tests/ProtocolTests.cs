@@ -139,8 +139,8 @@ public sealed class ProtocolTests
     [Fact]
     public void CheatCommands_ExposeOnlyNamespacedFixedOperations()
     {
-        Assert.Equal(42, CheatCommands.All.Count);
-        Assert.Equal(30, CheatCommands.Mutations.Count);
+        Assert.Equal(43, CheatCommands.All.Count);
+        Assert.Equal(31, CheatCommands.Mutations.Count);
         Assert.Equal(9, CheatCommands.AutoPlayObservationCommands.Count);
         Assert.All(CheatCommands.All, command => Assert.StartsWith("cheat.", command, StringComparison.Ordinal));
         Assert.DoesNotContain(CheatCommands.All, command => command.Contains("reflect", StringComparison.OrdinalIgnoreCase));
@@ -154,6 +154,9 @@ public sealed class ProtocolTests
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetCatalogPoolMode));
         Assert.Contains(CheatCommands.SetCatalogPoolMode, CheatCommands.All);
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetCatalogPoolMode));
+        Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetTimeSpeed));
+        Assert.Contains(CheatCommands.SetTimeSpeed, CheatCommands.All);
+        Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetTimeSpeed));
         Assert.Contains(CheatCommands.QueryRunEvents, CheatCommands.All);
         Assert.False(CheatCommands.IsMutationCommand(CheatCommands.QueryRunEvents));
         Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.QueryRunEvents));

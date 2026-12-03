@@ -69,4 +69,22 @@ describe('battle page', () => {
 
     expect(wrapper.get('input[name="reward-chest-bypass"]').attributes('disabled')).toBeDefined()
   })
+
+  it('applies a preset game speed and follows the game again', async () => {
+    const store = useAppStore()
+    const base = snapshot()
+    ;(base.settings as { gameSpeedOverrideEnabled?: boolean }).gameSpeedOverrideEnabled = true
+    store.snapshot = base
+    store.connected = true
+    store.cheatState = { enabled: true, timeSpeed: 1.3 }
+    const save = vi.spyOn(store, 'setGameSpeed').mockResolvedValue(true as never)
+    const wrapper = mountWithTooltip(BattlePage)
+    await flushPromises()
+
+    await wrapper.get('.speed-preset').trigger('click')
+    expect(save).toHaveBeenCalledWith(true, 0.5)
+
+    await wrapper.get('.speed-follow').trigger('click')
+    expect(save).toHaveBeenCalledWith(false)
+  })
 })

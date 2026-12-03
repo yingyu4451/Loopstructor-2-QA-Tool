@@ -69,6 +69,10 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private DateTime _nextRewardChestBypassApplyUtc;
     private float? _enemyHitFlashAppliedSeconds;
     private DateTime _nextEnemyHitFlashApplyUtc;
+    private bool _gameSpeedApplied;
+    private bool _gameSpeedAppliedOverride;
+    private float _gameSpeedAppliedValue;
+    private DateTime _nextGameSpeedApplyUtc;
     private string _connectionLabel = "等待游戏连接";
     private string _connectionReason = string.Empty;
     private Task? _pollTask;
@@ -201,6 +205,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _rewardChestBypassAppliedState = null;
         _enemyHitFlashAppliedSeconds = null;
         _nextEnemyHitFlashApplyUtc = default;
+        _gameSpeedApplied = false;
+        _nextGameSpeedApplyUtc = default;
         _nextRewardChestBypassApplyUtc = default;
         _persistentCheatErrors.Clear();
         _nextPersistentCheatApplyUtc = default;
@@ -1271,12 +1277,15 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             _rewardChestBypassAppliedState = null;
             _enemyHitFlashAppliedSeconds = null;
             _nextEnemyHitFlashApplyUtc = default;
+            _gameSpeedApplied = false;
+            _nextGameSpeedApplyUtc = default;
             _nextRewardChestBypassApplyUtc = default;
             return;
         }
 
         await ApplyRewardChestBypassAsync();
         await ApplyEnemyHitFlashAsync();
+        await ApplyGameSpeedAsync();
 
         if (DateTime.UtcNow < _nextPersistentCheatApplyUtc) return;
 
@@ -1450,6 +1459,52 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         AddLog("cheat", $"受击闪白时长已设为 {desired:0.##} 秒。", emit: false);
     }
 
+    /// <summary>持久设置：把工具接管的时间倍率下发到插件或 Editor；关闭时把速度交还给游戏。</summary>
+    private async Task ApplyGameSpeedAsync()
+    {
+        bool desiredOverride = _settings.GameSpeedOverrideEnabled;
+        float desiredValue = Math.Clamp(_settings.GameSpeedValue, 0.05f, 20f);
+        if (_gameSpeedApplied
+            && _gameSpeedAppliedOverride == desiredOverride
+            && (!desiredOverride || Math.Abs(_gameSpeedAppliedValue - desiredValue) <= 0.0001f))
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow < _nextGameSpeedApplyUtc) return;
+
+        JObject arguments = desiredOverride
+            ? new JObject { ["speed"] = desiredValue }
+            : new JObject { ["followGame"] = true };
+        (bool TransportSuccess, ControlResponse? Response, string Error) delivery =
+            await SendCheatToTargetAsync(CheatCommands.SetTimeSpeed, arguments);
+        if (!delivery.TransportSuccess)
+        {
+            InvalidateTrust();
+            _connectionLabel = "等待插件响应";
+            _connectionReason = delivery.Error;
+            _nextGameSpeedApplyUtc = DateTime.UtcNow.AddSeconds(10);
+            return;
+        }
+
+        ControlResponse response = delivery.Response!;
+        if (response.Status != null) _status = response.Status;
+        if (!response.Success)
+        {
+            _nextGameSpeedApplyUtc = DateTime.UtcNow.AddSeconds(10);
+            AddLog("warn", "游戏速度暂未生效：" + response.Message, emit: false);
+            return;
+        }
+
+        _gameSpeedApplied = true;
+        _gameSpeedAppliedOverride = desiredOverride;
+        _gameSpeedAppliedValue = desiredValue;
+        AddLog(
+            "cheat",
+            desiredOverride ? $"游戏速度已设为 {desiredValue:0.###} 倍。" : "游戏速度已交还给游戏。",
+            emit: false);
+    }
+
     /// <summary>当前是否通过 Unity Editor Bridge 控制游戏。</summary>
     private bool IsEditorCheatChannel => !string.IsNullOrWhiteSpace(_selectedEditorInstanceId);
 
@@ -1504,6 +1559,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _rewardChestBypassAppliedState = null;
         _enemyHitFlashAppliedSeconds = null;
         _nextEnemyHitFlashApplyUtc = default;
+        _gameSpeedApplied = false;
+        _nextGameSpeedApplyUtc = default;
         _nextRewardChestBypassApplyUtc = default;
         _persistentCheatErrors.Clear();
         _nextPersistentCheatApplyUtc = default;

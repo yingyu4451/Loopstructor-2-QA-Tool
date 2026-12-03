@@ -212,6 +212,7 @@ internal sealed class EditorCheatRuntime : IDisposable
                 CheatCommands.SetMapSkipEnabled => SetMapSkipEnabled(arguments),
                 CheatCommands.SetHotkeysEnabled => SetHotkeysEnabled(arguments),
                 CheatCommands.SetCatalogPoolMode => m_bridge.SetCatalogPoolMode(arguments.Value<string?>("mode")),
+                CheatCommands.SetTimeSpeed => m_bridge.SetTimeSpeed(arguments),
                 _ => CheatExecutionResult.Fail("未知的作弊命令：" + command, "UNKNOWN_CHEAT_COMMAND")
             };
             return EditorCheatResponse.From(result);
@@ -391,6 +392,8 @@ internal sealed class EditorCheatRuntime : IDisposable
             ["hotkeysEnabled"] = m_hotkeysEnabled,
             ["hotkeysAvailable"] = m_hotkeys.IsReady,
             ["catalogPoolMode"] = m_bridge.CatalogPoolMode,
+            ["timeSpeed"] = m_bridge.CurrentTimeSpeed is float timeSpeed ? new JValue(timeSpeed) : JValue.CreateNull(),
+            ["timeSpeedOverride"] = m_bridge.TimeSpeedOverrideActive,
             ["spawnPointCapture"] = m_bridge.SpawnPointCaptureData(),
             ["fieldCatapultDeleteMode"] = m_bridge.FieldCatapultDeleteMode,
             ["protocolVersion"] = Protocol.CheatCurrentVersion,

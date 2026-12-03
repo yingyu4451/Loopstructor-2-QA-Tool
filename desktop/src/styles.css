@@ -314,6 +314,17 @@ button:disabled, .disabled { color: #6f675d; cursor: not-allowed; }
 .flash-duration-row small { color: var(--muted); font-size: 9px; }
 .flash-duration-row .range { width: 100%; accent-color: var(--green); }
 .flash-duration-value { color: #e9dac6; font: 600 12px Bahnschrift, sans-serif; text-align: right; white-space: nowrap; }
+.speed-control { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-height: 54px; padding: 8px 10px; background: #181410; border: 1px solid #4f3b28; }
+.speed-control > span:first-child { display: flex; flex-direction: column; min-width: 0; flex: 1 1 170px; }
+.speed-control strong { color: #e9dac6; font-size: 12px; }
+.speed-control small { color: var(--muted); font-size: 9px; }
+.speed-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.speed-preset, .speed-apply, .speed-follow { min-height: 28px; padding: 0 10px; border: 1px solid #67553d; background: #261d14; color: #e4d7c5; font: 600 11px Bahnschrift, sans-serif; }
+.speed-preset:hover:not(:disabled), .speed-apply:hover:not(:disabled), .speed-follow:hover:not(:disabled) { border-color: var(--brass); background: #3b2d20; color: #fff0c7; }
+.speed-preset.active { border-color: var(--green); background: #20331a; color: #caffe0; }
+.speed-preset:disabled, .speed-apply:disabled, .speed-follow:disabled { opacity: .45; cursor: not-allowed; }
+.speed-custom { display: flex; align-items: center; gap: 6px; }
+.speed-input { width: 88px; min-height: 28px; padding: 0 8px; background: #0f0c09; border: 1px solid #67553d; color: #e9dac6; font: 600 12px Bahnschrift, sans-serif; }
 .mutationLocked { position: relative; }
 .mutationLocked::after { content: "自动游玩期间不可修改"; position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: #211e1bd9; color: #aa9c8b; border: 1px solid #53483a; font: 600 12px Bahnschrift, sans-serif; pointer-events: all; }
 

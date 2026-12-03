@@ -421,6 +421,7 @@ public static class CheatCommands
     public const string SetMapSkipEnabled = "cheat.setMapSkipEnabled";
     public const string SetHotkeysEnabled = "cheat.setHotkeysEnabled";
     public const string SetCatalogPoolMode = "cheat.setCatalogPoolMode";
+    public const string SetTimeSpeed = "cheat.setTimeSpeed";
 
     public static IReadOnlyList<string> All { get; } = new[]
     {
@@ -465,7 +466,8 @@ public static class CheatCommands
         SpawnEnemy,
         SetMapSkipEnabled,
         SetHotkeysEnabled,
-        SetCatalogPoolMode
+        SetCatalogPoolMode,
+        SetTimeSpeed
     };
 
     public static IReadOnlyList<string> Mutations { get; } = new[]
@@ -499,7 +501,8 @@ public static class CheatCommands
         SpawnEnemy,
         SetMapSkipEnabled,
         SetHotkeysEnabled,
-        SetCatalogPoolMode
+        SetCatalogPoolMode,
+        SetTimeSpeed
     };
 
     public static IReadOnlyList<string> AutoPlayObservationCommands { get; } = new[]

@@ -137,6 +137,10 @@ public sealed class ManagerSettings
     public float EnemyHitFlashSeconds { get; set; } = 0.5f;
     /// <summary>作弊目录的获取池模式：all（全部池）或 configured（游戏配置池）。</summary>
     public string CatalogPoolMode { get; set; } = CheatCatalogPoolModes.All;
+    /// <summary>是否用工具覆盖游戏时间倍率；关闭时把速度控制交还给游戏。</summary>
+    public bool GameSpeedOverrideEnabled { get; set; }
+    /// <summary>工具覆盖的游戏时间倍率（0.05–20），战斗页手动调节后持久保存。</summary>
+    public float GameSpeedValue { get; set; } = 1f;
     /// <summary>连接游戏并启用作弊后自动恢复的常驻作弊项（baseGodMode/mapSkipEnabled/enemyIdsVisible/enemyBuffsVisible）。</summary>
     public List<string> PersistentCheats { get; set; } = new();
     public string GitHubOwner { get; set; } = DefaultGitHubOwner;
@@ -188,6 +192,8 @@ public sealed class ManagerSettings
         if (float.IsNaN(EnemyHitFlashSeconds) || float.IsInfinity(EnemyHitFlashSeconds))
             EnemyHitFlashSeconds = 0.5f;
         EnemyHitFlashSeconds = Math.Clamp(EnemyHitFlashSeconds, 0.05f, 5f);
+        if (float.IsNaN(GameSpeedValue) || float.IsInfinity(GameSpeedValue)) GameSpeedValue = 1f;
+        GameSpeedValue = Math.Clamp(GameSpeedValue, 0.05f, 20f);
         NormalizePersistentCheats();
     }
 

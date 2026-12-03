@@ -10,7 +10,7 @@ public sealed class CheatResourceRefactorContractTests
     private const string DisplayPatchType = "Loopstructor.AutoPlayer.Plugin.VehicleEnchantmentDisplayPatch";
 
     [Fact]
-    public void CatalogV9_EnumeratesEveryVehicleTypeWithRuntimeComponent_AndRuntimeCompleteFetterEnum()
+    public void CatalogV10_EnumeratesEveryVehicleTypeWithRuntimeComponent_AndRuntimeCompleteFetterEnum()
     {
         using AssemblyDefinition assembly = ReadPlugin();
         TypeDefinition bridge = RequireType(assembly, BridgeType);
@@ -20,7 +20,7 @@ public sealed class CheatResourceRefactorContractTests
         MethodDefinition vehicleValues = RequireMethod(bridge, "AllVehicleValues");
         MethodDefinition enchantmentValues = RequireMethod(bridge, "AllEnchantmentValues");
 
-        Assert.Contains(9, LoadedInts(catalog));
+        Assert.Contains(10, LoadedInts(catalog));
         Assert.Contains(Calls(catalog), IsCall(BridgeType, "AllVehicleValues"));
         Assert.Contains(Calls(catalog), IsCall(BridgeType, "AllEnchantmentValues"));
         Assert.Contains(Calls(catalog), IsCall(BridgeType, "InvalidateRuntimeCatalogCache"));
@@ -103,6 +103,34 @@ public sealed class CheatResourceRefactorContractTests
         Assert.Contains("description", LoadedStrings(enchantment));
         Assert.Contains("description", LoadedStrings(RequireMethod(bridge, "BuildDisposableCatalogItem")));
         Assert.Contains("description", LoadedStrings(RequireMethod(bridge, "BuildRelicCatalogItem")));
+    }
+
+    [Fact]
+    public void VehicleConfiguredPool_PrefersRuntimeRewardPool_AndTimeSpeedWritesTimeControl()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition configured = RequireMethod(bridge, "ConfiguredVehicleValues");
+        MethodDefinition runtimePool = RequireMethod(bridge, "ReadRuntimeVehicleRewardPool");
+        MethodDefinition rewardCfgPool = RequireMethod(bridge, "ReadRewardCfgVehiclePool");
+        MethodDefinition setTimeSpeed = RequireMethod(bridge, "SetTimeSpeed");
+
+        // 游戏配置池先取当前局真实战车奖励池，再回退 Tag 映射：穿透/无人机等只出现在
+        // 奖励池或地图战车库里的家族，不能因为 Tag 映射没列而消失。
+        Assert.Contains(Calls(configured), IsCall(BridgeType, "ReadRuntimeVehicleRewardPool"));
+        Assert.Contains(Calls(configured), IsCall(BridgeType, "ReadRewardCfgVehiclePool"));
+        Assert.Contains("AllRazorRewards", LoadedStrings(runtimePool));
+        Assert.Contains("CurrentVehicle", LoadedStrings(runtimePool));
+        Assert.Contains("tagMappingVehicleType", LoadedStrings(rewardCfgPool));
+
+        Assert.Contains("followGame", LoadedStrings(setTimeSpeed));
+        Assert.Contains("TimeSpeed", LoadedStrings(setTimeSpeed));
+        Assert.Contains(
+            "ActFramework_ByHZR.MainLoop.TimeControl",
+            LoadedStrings(RequireMethod(bridge, "ResolveTimeControl")));
+        Assert.Contains(
+            Calls(RequireMethod(bridge, "ResetTransientFeatures")),
+            IsCall(BridgeType, "ResetTimeSpeedOverride"));
     }
 
     [Fact]

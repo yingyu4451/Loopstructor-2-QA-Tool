@@ -302,6 +302,10 @@ internal sealed class CheatRuntimeBridge
     private IReadOnlyList<object>? _configuredVehicleValues;
     private IReadOnlyList<object>? _configuredDisposableValues;
     private IReadOnlyList<object>? _configuredRelicValues;
+    /// <summary>工具覆盖游戏时间倍率前的原值；为空表示当前未接管。</summary>
+    private float? _timeSpeedBeforeOverride;
+    private const float MinimumTimeSpeed = 0.05f;
+    private const float MaximumTimeSpeed = 20f;
 
     private Type? _vehicleManagerType;
     private Type? _vehicleDataManagerType;
@@ -383,6 +387,19 @@ internal sealed class CheatRuntimeBridge
 
     /// <summary>当前作弊目录的获取池模式（全部池或游戏配置池）。</summary>
     public string CatalogPoolMode => _catalogPoolMode;
+
+    /// <summary>工具是否正在覆盖游戏时间倍率。</summary>
+    public bool TimeSpeedOverrideActive => _timeSpeedBeforeOverride.HasValue;
+
+    /// <summary>当前游戏时间倍率；时间控制器尚未初始化时为空。</summary>
+    public float? CurrentTimeSpeed
+    {
+        get
+        {
+            object? timeControl = ResolveTimeControl();
+            return timeControl == null ? null : ReadTimeSpeed(timeControl);
+        }
+    }
 
     public void Initialize(string artifactRoot, Action<string>? warningLogger = null)
     {
@@ -500,7 +517,7 @@ internal sealed class CheatRuntimeBridge
         InvalidateRuntimeCatalogCache();
         bool configured = string.Equals(normalized, CheatCatalogPoolModes.Configured, StringComparison.Ordinal);
         string message = configured
-            ? "获取池已切换为游戏配置池：战车取奖励配置的 Tag 映射，遗物取奖励主池/备用池与 BOSS 奖励，消耗品取道具奖励配置。"
+            ? "获取池已切换为游戏配置池：战车取当前局实际战车奖励池（含地图战车库，缺失时回退 Tag 映射），遗物取奖励主池/备用池与 BOSS 奖励，消耗品取道具奖励配置。"
             : "获取池已切换为全部池：所有目录项目均可获取。";
         return CheatExecutionResult.Changed(message, new JObject { ["poolMode"] = normalized });
     }
@@ -511,6 +528,97 @@ internal sealed class CheatRuntimeBridge
         _catalogPoolMode = CheatCatalogPoolModes.All;
         InvalidateRuntimeCatalogCache();
     }
+
+    /// <summary>
+    /// 直接写游戏时间倍率：游戏内只有三档倍速按钮，这里用运行时值覆盖，
+    /// 便于 QA 精确调整倒计时/移速的验证速度；恢复时写回接管前的原值。
+    /// </summary>
+    public CheatExecutionResult SetTimeSpeed(JObject arguments)
+    {
+        EnsureAvailable();
+        object? timeControl = ResolveTimeControl();
+        if (timeControl == null)
+        {
+            return CheatExecutionResult.Fail(
+                "游戏时间控制器尚未初始化，请进入对局后重试。",
+                "TIME_CONTROL_UNAVAILABLE");
+        }
+
+        float current = ReadTimeSpeed(timeControl);
+        if (arguments.Value<bool?>("followGame") == true)
+        {
+            if (!_timeSpeedBeforeOverride.HasValue)
+            {
+                return CheatExecutionResult.Ok(
+                    "游戏速度当前未由工具接管。",
+                    new JObject { ["timeSpeed"] = current, ["overrideActive"] = false });
+            }
+
+            float restored = _timeSpeedBeforeOverride.Value;
+            SetMemberValue(timeControl, "TimeSpeed", restored);
+            _timeSpeedBeforeOverride = null;
+            return CheatExecutionResult.Changed(
+                "游戏速度已恢复为工具接管前的 " + FormatTimeSpeed(restored) + " 倍。",
+                new JObject { ["timeSpeed"] = restored, ["overrideActive"] = false });
+        }
+
+        double? requested = arguments.Value<double?>("speed");
+        if (requested is null || double.IsNaN(requested.Value) || double.IsInfinity(requested.Value))
+        {
+            return CheatExecutionResult.Fail(
+                "缺少有效的速度倍率（" + FormatTimeSpeed(MinimumTimeSpeed) + "–" + FormatTimeSpeed(MaximumTimeSpeed) + "）。",
+                "INVALID_TIME_SPEED");
+        }
+
+        float speed = Mathf.Clamp((float)requested.Value, MinimumTimeSpeed, MaximumTimeSpeed);
+        if (!_timeSpeedBeforeOverride.HasValue)
+        {
+            _timeSpeedBeforeOverride = current;
+        }
+
+        SetMemberValue(timeControl, "TimeSpeed", speed);
+        return CheatExecutionResult.Changed(
+            "游戏速度已设为 " + FormatTimeSpeed(speed) + " 倍。",
+            new JObject { ["timeSpeed"] = speed, ["overrideActive"] = true });
+    }
+
+    /// <summary>关闭作弊或中断连接时把被接管的时间倍率还原，避免留下异常速度。</summary>
+    public void ResetTimeSpeedOverride()
+    {
+        if (!_timeSpeedBeforeOverride.HasValue) return;
+        try
+        {
+            object? timeControl = ResolveTimeControl();
+            if (timeControl != null)
+            {
+                SetMemberValue(timeControl, "TimeSpeed", _timeSpeedBeforeOverride.Value);
+            }
+        }
+        catch (Exception exception)
+        {
+            _warningLogger?.Invoke("恢复游戏速度失败：" + Unwrap(exception).Message);
+        }
+        finally
+        {
+            _timeSpeedBeforeOverride = null;
+        }
+    }
+
+    private static object? ResolveTimeControl()
+    {
+        Type? timeControlType = FindType("ActFramework_ByHZR.MainLoop.TimeControl");
+        if (timeControlType == null) return null;
+        return TryGetSingleton(timeControlType) ?? FindLoadedObject(timeControlType);
+    }
+
+    private static float ReadTimeSpeed(object timeControl)
+    {
+        object? value = GetMember(timeControl, "TimeSpeed");
+        return value == null ? 1f : Convert.ToSingle(value, CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatTimeSpeed(float value) =>
+        value.ToString("0.###", CultureInfo.InvariantCulture);
 
     public JObject QueryCatalog()
     {
@@ -534,7 +642,7 @@ internal sealed class CheatRuntimeBridge
 
         return new JObject
         {
-            ["catalogVersion"] = 9,
+            ["catalogVersion"] = 10,
             ["locale"] = "zh",
             ["poolMode"] = _catalogPoolMode,
             ["poolWarnings"] = new JArray(poolWarnings),
@@ -3657,6 +3765,7 @@ internal sealed class CheatRuntimeBridge
 
     public void ResetTransientFeatures()
     {
+        ResetTimeSpeedOverride();
         RewardChestBypassPatch.Reset();
         EnemyHitFlashPatch.Reset();
         EnemyIdsVisible = false;
@@ -4923,6 +5032,13 @@ internal sealed class CheatRuntimeBridge
     {
         if (_configuredVehicleValues != null) return _configuredVehicleValues;
 
+        IReadOnlyList<object>? fromRuntimePool = ReadRuntimeVehicleRewardPool(warnings);
+        if (fromRuntimePool != null)
+        {
+            _configuredVehicleValues = fromRuntimePool;
+            return fromRuntimePool;
+        }
+
         IReadOnlyList<object>? fromRewardConfig = ReadRewardCfgVehiclePool(warnings);
         if (fromRewardConfig != null)
         {
@@ -4937,7 +5053,102 @@ internal sealed class CheatRuntimeBridge
     }
 
     /// <summary>
-    /// 战车配置池以奖励配置里的 Tag 映射为准：只包含当前版本真正会作为奖励发放的战车，
+    /// 战车配置池优先取当前局真实战车奖励池：RewardManager.AllRazorRewards 的 vehicleType 并集，
+    /// 再并入当前地图战车库 CurrentRoomMapTagData.CurrentVehicle。这两处包含 Tag 映射之外、
+    /// 由地图战车库与羁绊交叉生成的可获取战车（例如穿透、无人机家族），
+    /// 与“这一局实际能获得的战车”一致；都没读到才回退到奖励配置的 Tag 映射。
+    /// </summary>
+    private IReadOnlyList<object>? ReadRuntimeVehicleRewardPool(List<string> warnings)
+    {
+        if (_vehicleType == null) return null;
+
+        HashSet<long> configuredNumbers = new();
+        Type? rewardManagerType = FindType("MetroTD.RewardSystem.RewardManager");
+        if (rewardManagerType != null)
+        {
+            object? rewardManager = TryGetSingleton(rewardManagerType) ?? FindLoadedObject(rewardManagerType);
+            if (rewardManager != null && GetMember(rewardManager, "AllRazorRewards") is IEnumerable rewards)
+            {
+                foreach (object? reward in rewards)
+                {
+                    if (reward == null) continue;
+                    object? vehicleType = GetMember(reward, "vehicleType");
+                    if (vehicleType == null || vehicleType.GetType() != _vehicleType) continue;
+                    if (IsNoneEnumValue(vehicleType)) continue;
+                    configuredNumbers.Add(Convert.ToInt64(vehicleType, CultureInfo.InvariantCulture));
+                }
+            }
+        }
+
+        Type? roomTagType = FindType("MetroTD.RoomSystem.CurrentRoomMapTagData");
+        if (roomTagType != null)
+        {
+            object? roomTags = TryGetSingleton(roomTagType) ?? FindLoadedObject(roomTagType);
+            if (roomTags != null && GetMember(roomTags, "CurrentVehicle") is IEnumerable currentVehicles)
+            {
+                foreach (object? vehicleType in currentVehicles)
+                {
+                    if (vehicleType == null || vehicleType.GetType() != _vehicleType) continue;
+                    if (IsNoneEnumValue(vehicleType)) continue;
+                    configuredNumbers.Add(Convert.ToInt64(vehicleType, CultureInfo.InvariantCulture));
+                }
+            }
+        }
+
+        if (configuredNumbers.Count == 0)
+        {
+            warnings.Add("当前局战车奖励池尚未生成（尚未进入对局或奖励池为空），战车配置池回退到 Tag 映射。");
+            return null;
+        }
+
+        IReadOnlyList<object> available;
+        try
+        {
+            available = AllVehicleValues();
+        }
+        catch (Exception exception)
+        {
+            warnings.Add("读取可获取战车失败（" + Unwrap(exception).Message + "），战车配置池已回退。");
+            return null;
+        }
+
+        // 奖励池通常只列每个家族的一个代表星级，这里按家族展开到全部可生成星级。
+        HashSet<string> configuredFamilies = new(StringComparer.Ordinal);
+        foreach (long number in configuredNumbers)
+        {
+            string? name = GetEnumMemberName(_vehicleType, number);
+            if (!string.IsNullOrEmpty(name)) configuredFamilies.Add(VehicleFamilyKey(name!));
+        }
+
+        List<object> values = new();
+        foreach (object value in available)
+        {
+            long number = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+            if (configuredNumbers.Contains(number))
+            {
+                values.Add(value);
+                continue;
+            }
+
+            string? name = GetEnumMemberName(_vehicleType, number);
+            if (!string.IsNullOrEmpty(name) && configuredFamilies.Contains(VehicleFamilyKey(name!)))
+            {
+                values.Add(value);
+            }
+        }
+
+        IReadOnlyList<object> distinct = DistinctEnumValues(values);
+        if (distinct.Count == 0)
+        {
+            warnings.Add("当前局战车奖励池与可生成战车没有交集，战车配置池回退到 Tag 映射。");
+            return null;
+        }
+
+        return distinct;
+    }
+
+    /// <summary>
+    /// 战车配置池的兜底口径：运行时奖励池不可用时，取奖励配置里的 Tag 映射，
     /// 再按战车家族展开到可生成的全部星级。
     /// </summary>
     private IReadOnlyList<object>? ReadRewardCfgVehiclePool(List<string> warnings)

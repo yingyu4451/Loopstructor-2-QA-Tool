@@ -80,6 +80,27 @@ describe('desktop application store', () => {
     expect(store.settings?.rewardChestBypassEnabled).toBe(true)
   })
 
+  it('persists the game speed override and clamps the multiplier', async () => {
+    const saveSettings = vi.fn(async (settings) => settings)
+    const cheatCommand = vi.fn(async () => ({ success: true, message: '', data: { timeSpeed: 20 } }))
+    window.loopstructorDesktop = { saveSettings, cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+
+    const saved = await store.setGameSpeed(true, 99)
+    const override = saveSettings.mock.calls[0][0] as { gameSpeedOverrideEnabled?: boolean; gameSpeedValue?: number }
+
+    expect(saved).toBeTruthy()
+    expect(override.gameSpeedOverrideEnabled).toBe(true)
+    expect(override.gameSpeedValue).toBe(20)
+    expect(store.settings?.gameSpeedValue).toBe(20)
+    expect(useUiStore().activeToast?.message ?? '').toContain('游戏速度')
+
+    await store.setGameSpeed(false)
+    const follow = saveSettings.mock.calls.at(-1)![0] as { gameSpeedOverrideEnabled?: boolean }
+    expect(follow.gameSpeedOverrideEnabled).toBe(false)
+  })
+
   it('persists route changes through the typed preload API', async () => {
     const saveSettings = vi.fn(async (settings) => settings)
     window.loopstructorDesktop = { saveSettings } as unknown as DesktopApi

@@ -133,6 +133,26 @@ export const useAppStore = defineStore('app', {
       }
       return saved
     },
+    async setGameSpeed(enabled: boolean, value?: number) {
+      const ui = useUiStore()
+      if (!this.snapshot) return undefined
+      const current = this.snapshot.settings.gameSpeedValue ?? 1
+      const next = enabled ? Math.min(20, Math.max(0.05, Math.round((value ?? current) * 1000) / 1000)) : current
+      if ((this.snapshot.settings.gameSpeedOverrideEnabled === true) === enabled
+        && (!enabled || (this.snapshot.settings.gameSpeedValue ?? 1) === next)) {
+        return this.snapshot.settings
+      }
+      const saved = await this.saveSettings({
+        ...this.snapshot.settings,
+        gameSpeedOverrideEnabled: enabled,
+        gameSpeedValue: next,
+      }, false)
+      if (saved) {
+        ui.toast(enabled ? `游戏速度已设为 ${next} 倍，由工具接管。` : '游戏速度已交还给游戏。', 'success')
+        if (this.connected) await this.refreshState(true)
+      }
+      return saved
+    },
     async setGameHotkeys(enabled: boolean) {      const ui = useUiStore()
       if (!this.snapshot) return undefined
       const saved = await this.saveSettings({ ...this.snapshot.settings, gameHotkeysEnabled: enabled }, false)

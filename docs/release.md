@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.129
+./scripts/package.ps1 -Version 0.6.130
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.129-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.129-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.130-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.130-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.129",
+  "version": "0.6.130",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.129-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.130-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.128",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.128-to-0.6.129-win-x64.delta.zip",
+      "fromVersion": "0.6.129",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.129-to-0.6.130-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.129
-git push origin v0.6.129
+git tag v0.6.130
+git push origin v0.6.130
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.129
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.130
+
+- 修复「游戏配置池」遗漏穿透车/无人机等家族的问题：战车池改为优先读取当前局真实奖励池（`RewardManager.AllRazorRewards` 的 `vehicleType` 并集 + `CurrentRoomMapTagData.CurrentVehicle`），再回退奖励配置的 Tag 映射；目录版本升到 10。
+- 「战斗」页新增「游戏速度」卡片：0.05–20 倍（预设 0.5/1/2/3/5），直接覆盖 `TimeControl.TimeSpeed`，支持「跟随游戏」还原。
+- 新增 `cheat.setTimeSpeed`，Player 插件与 Editor Play Mode 通用；设置保存到 `ManagerSettings`，连接/重连后由 Host 自动下发；关闭作弊或连接中断时插件还原接管前的速度。
+- 测试：.NET 752、desktop vitest 63、node:test 10；Release 构建 0 警告。
 
 ### 0.6.129
 

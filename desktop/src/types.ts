@@ -26,9 +26,11 @@ export interface ManagerSettings {
   skinId?: SkinId
   gameHotkeysEnabled?: boolean
   rewardChestBypassEnabled?: boolean
-  enemyHitFlashSeconds?: number
-  catalogPoolMode?: CatalogPoolMode
-  persistentCheats?: PersistentCheatOption[]
+    enemyHitFlashSeconds?: number
+    catalogPoolMode?: CatalogPoolMode
+    gameSpeedOverrideEnabled?: boolean
+    gameSpeedValue?: number
+    persistentCheats?: PersistentCheatOption[]
   gitHubOwner: string
   gitHubRepository: string
 }
