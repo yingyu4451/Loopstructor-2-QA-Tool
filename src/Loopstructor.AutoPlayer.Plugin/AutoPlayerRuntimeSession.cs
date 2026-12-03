@@ -134,9 +134,10 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
         {
             if (!_activation.IsPlayerMode)
             {
-                SaveIsolationPatch.Install(_harmony, _activation.ProfileRoot, _logger.LogInfo);
-                PlatformWriteIsolationPatch.Install(_harmony, _logger.LogInfo);
-                GameArtifactIsolationPatch.Install(_harmony, _activation.ArtifactRoot, _logger.LogInfo);
+            SaveIsolationPatch.Install(_harmony, _activation.ProfileRoot, _logger.LogInfo);
+            PlatformWriteIsolationPatch.Install(_harmony, _logger.LogInfo);
+            WishlistOverlayFallbackPatch.TryInstall(_harmony, _logger.LogInfo);
+            GameArtifactIsolationPatch.Install(_harmony, _activation.ArtifactRoot, _logger.LogInfo);
             }
             else
             {
