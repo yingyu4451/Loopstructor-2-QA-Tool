@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.137
+./scripts/package.ps1 -Version 0.6.138
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.137-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.137-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.138-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.138-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.137",
+  "version": "0.6.138",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.137-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.138-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.136",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.136-to-0.6.137-win-x64.delta.zip",
+      "fromVersion": "0.6.137",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.137-to-0.6.138-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.137
-git push origin v0.6.137
+git tag v0.6.138
+git push origin v0.6.138
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.137
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.138
+
+- 修复从 Manager 启动 Steam Demo 时被替换成 `Metro TD`（完整版）的问题：启动环境不再固定写完整版 AppID `3841840`，而是按所选安装的 `steamapps/appmanifest_*.acf`（`installdir` 匹配）或 `steam_appid.txt` 解析实际 AppID。当前支持完整版 `3841840`、Demo `3841850`、Playtest `3841860`；`launch.json` 记录实际值。
+- 校验不再把 Demo/Playtest AppID 当作错误；Steam 清单与 `steam_appid.txt` 不一致时按所选安装的 Steam 清单为准并给出警告。
+- 测试：.NET 764、desktop vitest 68、node:test 10；Release 构建 0 警告。
 
 ### 0.6.137
 

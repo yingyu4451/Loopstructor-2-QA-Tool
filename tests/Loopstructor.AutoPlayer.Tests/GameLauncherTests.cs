@@ -7,14 +7,15 @@ namespace Loopstructor.AutoPlayer.Tests;
 public sealed class GameLauncherTests
 {
     [Fact]
-    public void CreateStartInfo_PinsSelectedBuildToSkyspineSteamApp()
+    public void CreateStartInfo_UsesSelectedBuildSteamApp()
     {
         string gameRoot = Path.Combine(Path.GetTempPath(), "Skyspine QA Build");
         string artifactRoot = Path.Combine(Path.GetTempPath(), "Skyspine QA Artifacts");
         GameInstallValidation game = new()
         {
             GameRoot = gameRoot,
-            ExecutablePath = Path.Combine(gameRoot, "Loopstructor 2_ Skyspine.exe")
+            ExecutablePath = Path.Combine(gameRoot, "Loopstructor 2_ Skyspine.exe"),
+            SteamAppId = GameInstallValidator.DemoSteamAppId
         };
         ActivationSession session = new()
         {
@@ -37,8 +38,8 @@ public sealed class GameLauncherTests
 
         Assert.False(startInfo.UseShellExecute);
         Assert.Equal(gameRoot, startInfo.WorkingDirectory);
-        Assert.Equal(GameInstallValidator.ExpectedSteamAppId, startInfo.Environment["SteamAppId"]);
-        Assert.Equal(GameInstallValidator.ExpectedSteamAppId, startInfo.Environment["SteamGameId"]);
+        Assert.Equal(GameInstallValidator.DemoSteamAppId, startInfo.Environment["SteamAppId"]);
+        Assert.Equal(GameInstallValidator.DemoSteamAppId, startInfo.Environment["SteamGameId"]);
         Assert.Equal("1", startInfo.Environment[Protocol.EnabledEnvironmentVariable]);
         Assert.Equal("test-token", startInfo.Environment[Protocol.TokenEnvironmentVariable]);
         Assert.Equal("1", startInfo.Environment[Protocol.CheatModeAllowedEnvironmentVariable]);

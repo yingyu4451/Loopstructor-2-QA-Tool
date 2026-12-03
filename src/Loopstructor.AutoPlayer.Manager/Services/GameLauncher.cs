@@ -96,11 +96,12 @@ public sealed class GameLauncher
         startInfo.ArgumentList.Add("-logFile");
         startInfo.ArgumentList.Add(session.LogPath);
 
-        // Steamworks accepts these development-session variables without a
-        // steam_appid.txt file, so the selected QA build is not replaced by
-        // Steam's installed depot when RestartAppIfNecessary runs.
-        startInfo.Environment["SteamAppId"] = GameInstallValidator.ExpectedSteamAppId;
-        startInfo.Environment["SteamGameId"] = GameInstallValidator.ExpectedSteamAppId;
+        // Use the selected install's own AppID (full/demo/playtest). Always
+        // pinning the full-game ID makes Steam replace a demo launch with the
+        // installed full game when RestartAppIfNecessary runs.
+        string steamAppId = ResolveSteamAppId(game);
+        startInfo.Environment["SteamAppId"] = steamAppId;
+        startInfo.Environment["SteamGameId"] = steamAppId;
         foreach ((string key, string value) in session.EnvironmentVariables)
         {
             startInfo.Environment[key] = value;
@@ -108,6 +109,11 @@ public sealed class GameLauncher
 
         return startInfo;
     }
+
+    internal static string ResolveSteamAppId(GameInstallValidation game) =>
+        string.IsNullOrWhiteSpace(game.SteamAppId)
+            ? GameInstallValidator.ExpectedSteamAppId
+            : game.SteamAppId.Trim();
 
     internal static void RotatePreviousLog(string logPath)
     {
@@ -153,7 +159,7 @@ public sealed class GameLauncher
             artifactRoot = session.Ticket.ArtifactRoot,
             cheatModeAllowed = session.Ticket.CheatModeAllowed,
             activationMode = session.ActivationMode.ToString(),
-            steamAppId = GameInstallValidator.ExpectedSteamAppId,
+            steamAppId = ResolveSteamAppId(game),
             processId = session.ProcessId
         };
         AtomicFile.WriteAllText(
