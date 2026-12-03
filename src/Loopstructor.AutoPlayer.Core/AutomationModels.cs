@@ -415,6 +415,7 @@ public static class CheatCommands
     public const string RemoveRelic = "cheat.removeRelic";
     public const string RemoveAllRelics = "cheat.removeAllRelics";
     public const string SetSpawnPointCapture = "cheat.setSpawnPointCapture";
+    public const string SetSpawnPointOverlay = "cheat.setSpawnPointOverlay";
     public const string RemoveSpawnPoint = "cheat.removeSpawnPoint";
     public const string ClearSpawnPoints = "cheat.clearSpawnPoints";
     public const string SpawnEnemy = "cheat.spawnEnemy";
@@ -461,6 +462,7 @@ public static class CheatCommands
         RemoveRelic,
         RemoveAllRelics,
         SetSpawnPointCapture,
+        SetSpawnPointOverlay,
         RemoveSpawnPoint,
         ClearSpawnPoints,
         SpawnEnemy,
@@ -515,7 +517,8 @@ public static class CheatCommands
         QueryEnemies,
         SetEnemyIdOverlay,
         SetEnemyBuffOverlay,
-        SetEnemyHitFlashSeconds
+        SetEnemyHitFlashSeconds,
+        SetSpawnPointOverlay
     };
 
     public static bool IsCheatCommand(string? command) =>

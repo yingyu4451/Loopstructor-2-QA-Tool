@@ -29,6 +29,20 @@ const overrideCount = computed(() => {
   const values = [draft.overrides.health, draft.overrides.moveSpeed, draft.overrides.generalAttackDamage, draft.overrides.attackRange]
   return values.filter((value) => typeof value === 'number' && Number.isFinite(value)).length
 })
+function previewPoints() {
+  return usablePoints.value.map(({ x, y, z }) => ({ x: Number(x), y: Number(y), z: Number(z) }))
+}
+async function syncSpawnPointOverlay() {
+  if (!store.connected) return
+  try {
+    await store.command('cheat.setSpawnPointOverlay', {
+      visible: draft.showSpawnPoints,
+      points: draft.showSpawnPoints ? previewPoints() : [],
+    }, false)
+  } catch {
+    // 连接刚断开时忽略；下一次连接会重新同步。
+  }
+}
 function clearOverrides() {
   draft.overrides.health = ''
   draft.overrides.moveSpeed = ''
@@ -96,7 +110,14 @@ async function spawn() {
 }
 let capturePoll: number | undefined
 watch(captureState, (capture) => syncCapturedPoints(capture), { deep: true, immediate: true })
+watch(usablePoints, () => {
+  if (draft.showSpawnPoints) void syncSpawnPointOverlay()
+}, { deep: true })
+watch(() => store.connected, (connected) => {
+  if (connected && draft.showSpawnPoints) void syncSpawnPointOverlay()
+})
 onMounted(() => {
+  if (draft.showSpawnPoints) void syncSpawnPointOverlay()
   capturePoll = window.setInterval(() => {
     if (captureState.value.state === 'armed') void store.refreshState(true)
   }, 750)
@@ -104,6 +125,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (capturePoll) window.clearInterval(capturePoll)
   if (captureState.value.state === 'armed') void store.command('cheat.setSpawnPointCapture', { enabled: false }, false)
+  if (store.connected) void store.command('cheat.setSpawnPointOverlay', { visible: false }, false)
 })
 </script>
 
@@ -121,7 +143,7 @@ onBeforeUnmount(() => {
         <label>数量<input v-model.number="draft.count" class="input input-bordered" name="spawn-count" autocomplete="off" type="number" inputmode="numeric" min="1" max="100" /></label>
         <label>散布半径<input v-model.number="draft.radius" class="input input-bordered" name="spawn-radius" autocomplete="off" type="number" inputmode="decimal" min="0" step="0.5" /></label>
       </div>
-      <div class="spawn-point-heading"><div><h3>生成位置</h3><small>{{ captureState.message || (points.length === 0 ? '还没有生成位置：添加位置或按住左 Alt 在游戏内选点。' : '手工输入，或按住左 Alt 在游戏内选点。') }}</small></div><div class="action-bar"><button class="btn btn-outline btn-sm button secondary compact" :disabled="!store.connected" @click="capture"><Crosshair :size="16" />{{ captureState.state === 'armed' ? '取消选点' : '游戏内选点' }}</button><button class="btn btn-square btn-error btn-sm icon-button danger-icon" aria-label="清空生成点" :disabled="points.length === 0" @click="clearPoints"><Trash2 :size="16" /></button></div></div>
+      <div class="spawn-point-heading"><div><h3>生成位置</h3><small>{{ captureState.message || (points.length === 0 ? '还没有生成位置：添加位置或按住左 Alt 在游戏内选点。' : '手工输入，或按住左 Alt 在游戏内选点。') }}</small></div><div class="action-bar"><label class="switch-line spawn-overlay-switch" title="在游戏画面中显示所有生成位置"><span>显示位置</span><input v-model="draft.showSpawnPoints" class="checkbox checkbox-success" name="show-spawn-points" type="checkbox" :disabled="!store.connected" @change="syncSpawnPointOverlay" /></label><button class="btn btn-outline btn-sm button secondary compact" :disabled="!store.connected" @click="capture"><Crosshair :size="16" />{{ captureState.state === 'armed' ? '取消选点' : '游戏内选点' }}</button><button class="btn btn-square btn-error btn-sm icon-button danger-icon" aria-label="清空生成点" :disabled="points.length === 0" @click="clearPoints"><Trash2 :size="16" /></button></div></div>
       <div class="spawn-point-list">
         <div v-for="point in points" :key="point.id" class="coordinate-row">
           <input v-model.number="point.x" type="number" step="0.1" placeholder="X" aria-label="X 坐标" />

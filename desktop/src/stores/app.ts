@@ -41,6 +41,7 @@ export const useAppStore = defineStore('app', {
       level: 1,
       count: 1,
       radius: 0,
+      showSpawnPoints: true,
       overrides: {
         health: '',
         moveSpeed: '',

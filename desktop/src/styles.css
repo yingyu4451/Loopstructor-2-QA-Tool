@@ -362,6 +362,8 @@ input[type="number"], select { width: 100%; height: 36px; border: 1px solid #564
 .spawn-attribute-popover .action-bar { margin-top: 9px; }
 .switch-line { justify-content: space-between; flex-direction: row !important; align-items: center; min-height: 36px; }
 .switch-line input { accent-color: var(--green); width: 18px; height: 18px; }
+.spawn-overlay-switch { width: auto; min-height: 0; gap: 5px; padding: 0 2px; font-size: 11px; color: var(--muted); }
+.spawn-overlay-switch input { width: 16px; height: 16px; }
 .spawn-point-heading { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #493622; padding-top: 10px; }
 .spawn-point-list { min-height: 0; overflow: auto; display: grid; align-content: start; gap: 6px; }
 .coordinate-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 36px; gap: 6px; }

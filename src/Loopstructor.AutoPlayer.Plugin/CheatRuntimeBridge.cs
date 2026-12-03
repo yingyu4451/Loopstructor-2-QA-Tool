@@ -289,6 +289,9 @@ internal sealed class CheatRuntimeBridge
     private SpawnPointCapture _spawnPointCapture = SpawnPointCapture.Idle();
     private readonly List<SavedSpawnPoint> _spawnPoints = new();
     private string _lastCapturedPointId = string.Empty;
+    private readonly List<Vector3> _spawnPointPreviews = new();
+    private bool _spawnPointOverlayVisible;
+    private readonly Dictionary<int, UnityEngine.Object> _zeroMinSpeedEnemyData = new();
     private GrantAllRelicsJob _grantAllRelicsJob = GrantAllRelicsJob.Idle();
     private RelicRemovalJob _removeAllRelicsJob = RelicRemovalJob.Idle();
     private bool _fieldCatapultDeleteMode;
@@ -3039,6 +3042,34 @@ internal sealed class CheatRuntimeBridge
         return CheatExecutionResult.Ok(_spawnPointCapture.Message, SpawnPointCaptureData());
     }
 
+    /// <summary>控制游戏画面里的生成位置标记；点位由 Manager 随开关下发，覆盖手工坐标与游戏内选点。</summary>
+    public CheatExecutionResult SetSpawnPointOverlay(JObject arguments)
+    {
+        EnsureAvailable();
+        bool visible = arguments.Value<bool?>("visible") == true || arguments.Value<bool?>("enabled") == true;
+        _spawnPointOverlayVisible = visible;
+        _spawnPointPreviews.Clear();
+        if (visible && arguments["points"] is JArray points)
+        {
+            foreach (JToken token in points)
+            {
+                if (_spawnPointPreviews.Count >= MaxSpawnPointCount) break;
+                if (token is not JObject point) continue;
+                double x = point.Value<double?>("x") ?? double.NaN;
+                double y = point.Value<double?>("y") ?? double.NaN;
+                double z = point.Value<double?>("z") ?? 0d;
+                if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) continue;
+                if (Math.Abs(x) > MaxCoordinateMagnitude || Math.Abs(y) > MaxCoordinateMagnitude
+                    || Math.Abs(z) > MaxCoordinateMagnitude) continue;
+                _spawnPointPreviews.Add(new Vector3((float)x, (float)y, (float)z));
+            }
+        }
+
+        return CheatExecutionResult.Ok(
+            visible ? $"已在游戏画面中显示 {_spawnPointPreviews.Count} 个生成位置。" : "已关闭生成位置显示。",
+            new JObject { ["visible"] = visible, ["count"] = _spawnPointPreviews.Count });
+    }
+
     public CheatExecutionResult RemoveSpawnPoint(JObject arguments)
     {
         EnsureAvailable();
@@ -3250,7 +3281,7 @@ internal sealed class CheatRuntimeBridge
         if (camera == null) return;
 
         EnsureEnemyOverlayStyles();
-        DrawSpawnPointMarkers(camera);
+        if (_spawnPointOverlayVisible) DrawSpawnPointMarkers(camera);
         DrawFieldCatapultDeleteOverlay(camera);
 
         string tooltip = string.Empty;
@@ -3690,13 +3721,13 @@ internal sealed class CheatRuntimeBridge
 
     private void DrawSpawnPointMarkers(Camera camera)
     {
-        for (int index = 0; index < _spawnPoints.Count; index++)
+        for (int index = 0; index < _spawnPointPreviews.Count; index++)
         {
-            SavedSpawnPoint point = _spawnPoints[index];
-            Vector3 screen = camera.WorldToScreenPoint(point.Position);
+            Vector3 point = _spawnPointPreviews[index];
+            Vector3 screen = camera.WorldToScreenPoint(point);
             if (screen.z <= 0f) continue;
             Rect marker = new(screen.x - 90f, Screen.height - screen.y - 30f, 180f, 60f);
-            GUI.Label(marker, $"＋\n#{index + 1} ({point.Position.x:0.##}, {point.Position.y:0.##})", _spawnPointStyle);
+            GUI.Label(marker, $"＋\n#{index + 1} ({point.x:0.##}, {point.y:0.##})", _spawnPointStyle);
         }
     }
 
@@ -3810,6 +3841,8 @@ internal sealed class CheatRuntimeBridge
         _spawnPointCapture = SpawnPointCapture.Idle();
         _spawnPoints.Clear();
         _lastCapturedPointId = string.Empty;
+        _spawnPointOverlayVisible = false;
+        _spawnPointPreviews.Clear();
         _fieldCatapultDeleteMode = false;
         if (_baseReceiver != null)
         {
@@ -6483,6 +6516,12 @@ internal sealed class CheatRuntimeBridge
         List<string> failures = new();
         foreach (KeyValuePair<string, double> pair in overrides)
         {
+            if (string.Equals(pair.Key, "moveSpeed", StringComparison.Ordinal))
+            {
+                NeutralizeMinimumMoveSpeed(target);
+                if (pair.Value <= 0d) SetExternalMovementControlled(target.Ai, true);
+            }
+
             try
             {
                 JObject change = ModifyObjectAttribute(target.Ai, pair.Key, pair.Value, isEnemy: true, target.Receiver);
@@ -6509,6 +6548,57 @@ internal sealed class CheatRuntimeBridge
         }
 
         return applied;
+    }
+
+    /// <summary>
+    /// 正式怪物的移动速度有 BasicAIDataSO.minMoveSpeed 下限（常见 0.1，传送自爆怪 0.5），
+    /// 只改黑板 moveSpeed 会被 <c>Mathf.Max</c> 抬高；给本次召唤的怪物换一份 minMoveSpeed=0 的副本。
+    /// </summary>
+    private void NeutralizeMinimumMoveSpeed(EnemyTarget target)
+    {
+        object? table = GetMember(target.Ai, "Table");
+        if (table == null) return;
+        object? data = GetMember(table, "Data");
+        if (data is not UnityEngine.Object asset) return;
+        double minimum = GetMember(data, "minMoveSpeed") is float value ? value : 0d;
+        if (minimum <= 0d) return;
+
+        int key = asset.GetInstanceID();
+        if (!_zeroMinSpeedEnemyData.TryGetValue(key, out UnityEngine.Object? clone) || clone == null)
+        {
+            try
+            {
+                clone = UnityEngine.Object.Instantiate(asset);
+                SetFieldDeep(clone, "minMoveSpeed", 0f);
+                _zeroMinSpeedEnemyData[key] = clone;
+            }
+            catch
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            SetMemberValue(table, "BasicAIDataSo", clone);
+            SetFieldDeep(table, "basicAIDataSo", clone);
+        }
+        catch
+        {
+            // 旧版本没有可写的数值表时，移动下限仍由 SetExternalMovementControlled 兜底。
+        }
+    }
+
+    private static void SetExternalMovementControlled(Component ai, bool controlled)
+    {
+        try
+        {
+            FindMethod(ai.GetType(), "SetExternalMovementControlled", typeof(bool))
+                ?.Invoke(ai, new object[] { controlled });
+        }
+        catch
+        {
+        }
     }
 
     private static JObject BuildSpawnAttributeRequest(IReadOnlyDictionary<string, double> overrides)

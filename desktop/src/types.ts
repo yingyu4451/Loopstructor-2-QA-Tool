@@ -17,6 +17,7 @@ export interface SpawnDraft {
   level: number
   count: number
   radius: number
+  showSpawnPoints: boolean
   overrides: {
     health: number | ''
     moveSpeed: number | ''

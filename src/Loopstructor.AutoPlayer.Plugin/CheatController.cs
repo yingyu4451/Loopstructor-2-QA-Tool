@@ -245,6 +245,7 @@ internal sealed class CheatController : IDisposable
             "cheat.removeallrelics" => _runtime.StartRemoveAllRelics(),
             "cheat.spawnenemy" => _runtime.SpawnEnemy(arguments),
             "cheat.setspawnpointcapture" => _runtime.SetSpawnPointCapture(arguments),
+            "cheat.setspawnpointoverlay" => _runtime.SetSpawnPointOverlay(arguments),
             "cheat.settimespeed" => _runtime.SetTimeSpeed(arguments),
             "cheat.removespawnpoint" => _runtime.RemoveSpawnPoint(arguments),
             "cheat.clearspawnpoints" => _runtime.ClearSpawnPoints(),

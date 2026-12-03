@@ -1,5 +1,6 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+using Loopstructor.AutoPlayer.Core;
 
 namespace Loopstructor.AutoPlayer.Tests;
 
@@ -131,6 +132,53 @@ public sealed class GameplayEnemyCatalogContractTests
         Assert.Contains("\"health\"", apply);
         Assert.Contains("\"SetHealth\"", apply);
         Assert.Contains("\"HealthMax\"", apply);
+    }
+
+    [Fact]
+    public void Spawn_ZeroMoveSpeedNeutralizesTheConfiguredMinimumSpeed()
+    {
+        string source = ReadBridgeSource();
+        string apply = ExtractMethod(source, "ApplySpawnAttributeOverrides", "JObject ApplySpawnAttributeOverrides(");
+        Assert.Contains("NeutralizeMinimumMoveSpeed", apply);
+        Assert.Contains("SetExternalMovementControlled", apply);
+
+        string neutralize = ExtractMethod(source, "NeutralizeMinimumMoveSpeed", "void NeutralizeMinimumMoveSpeed(");
+        Assert.Contains("\"minMoveSpeed\"", neutralize);
+        Assert.Contains("Instantiate", neutralize);
+        Assert.Contains("\"BasicAIDataSo\"", neutralize);
+    }
+
+    [Fact]
+    public void SpawnPointOverlay_IsAVisualObservationAndIsDrawnOnlyWhenVisible()
+    {
+        Assert.Contains(CheatCommands.SetSpawnPointOverlay, CheatCommands.All);
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.SetSpawnPointOverlay));
+        Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetSpawnPointOverlay));
+
+        string source = ReadBridgeSource();
+        string overlay = ExtractMethod(source, "SetSpawnPointOverlay", "CheatExecutionResult SetSpawnPointOverlay(");
+        Assert.Contains("\"points\"", overlay);
+        Assert.Contains("_spawnPointPreviews", overlay);
+
+        string draw = ExtractMethod(source, "DrawEnemyOverlays", "void DrawEnemyOverlays(");
+        Assert.Contains("_spawnPointOverlayVisible", draw);
+
+        string reset = ExtractMethod(source, "ResetTransientFeatures", "void ResetTransientFeatures(");
+        Assert.Contains("_spawnPointOverlayVisible = false", reset);
+        Assert.Contains("_spawnPointPreviews.Clear()", reset);
+    }
+
+    [Fact]
+    public void SpawnPointOverlay_IsDispatchedByBothHosts()
+    {
+        string root = FindRepositoryRoot();
+        string controller = File.ReadAllText(Path.Combine(
+            root, "src", "Loopstructor.AutoPlayer.Plugin", "CheatController.cs"));
+        string editorBridge = File.ReadAllText(Path.Combine(
+            root, "src", "Loopstructor.AutoPlayer.EditorBridge.Runtime", "UnityEditorCheatBridge.cs"));
+
+        Assert.Contains("\"cheat.setspawnpointoverlay\" => _runtime.SetSpawnPointOverlay(arguments)", controller);
+        Assert.Contains("CheatCommands.SetSpawnPointOverlay => m_bridge.SetSpawnPointOverlay(arguments)", editorBridge);
     }
 
     private static string[] LoadGameplayEnemyIds(string source)

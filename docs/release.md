@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.135
+./scripts/package.ps1 -Version 0.6.136
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.135-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.135-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.136-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.136-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.135",
+  "version": "0.6.136",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.135-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.136-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.133",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.133-to-0.6.135-win-x64.delta.zip",
+      "fromVersion": "0.6.135",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.135-to-0.6.136-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.135
-git push origin v0.6.135
+git tag v0.6.136
+git push origin v0.6.136
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.135
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.136
+
+- 修复「生成属性」把移动速度填 0 或负数后怪物仍会移动：正式怪物在 `BasicAIDataSO.minMoveSpeed` 上有移动下限（多数为 0.1，传送自爆怪为 0.5），只改黑板 `moveSpeed` 会被 `Mathf.Max` 抬高。生成时给该怪物换一份 `minMoveSpeed = 0` 的运行时副本，速度 ≤ 0 时再启用外部移动接管，彻底停住。
+- 「生成位置」新增「显示位置」开关：在游戏画面里标出所有生成位置（手工坐标 + 游戏内选点），切到别的页面或关闭开关时自动隐藏。
+- 新增 `cheat.setSpawnPointOverlay`（只读观察类），Player 插件与 Editor Play Mode 通用。
+- 测试：.NET 761、desktop vitest 68、node:test 10；Release 构建 0 警告。
 
 ### 0.6.135
 

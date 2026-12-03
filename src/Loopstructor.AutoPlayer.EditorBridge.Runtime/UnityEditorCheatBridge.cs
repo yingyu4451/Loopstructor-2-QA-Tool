@@ -206,6 +206,7 @@ internal sealed class EditorCheatRuntime : IDisposable
                 CheatCommands.RemoveRelic => m_bridge.RemoveRelic(arguments),
                 CheatCommands.RemoveAllRelics => m_bridge.StartRemoveAllRelics(),
                 CheatCommands.SetSpawnPointCapture => m_bridge.SetSpawnPointCapture(arguments),
+                CheatCommands.SetSpawnPointOverlay => m_bridge.SetSpawnPointOverlay(arguments),
                 CheatCommands.RemoveSpawnPoint => m_bridge.RemoveSpawnPoint(arguments),
                 CheatCommands.ClearSpawnPoints => m_bridge.ClearSpawnPoints(),
                 CheatCommands.SpawnEnemy => m_bridge.SpawnEnemy(arguments),

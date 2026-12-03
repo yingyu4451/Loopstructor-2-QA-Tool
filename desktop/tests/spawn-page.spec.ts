@@ -119,4 +119,33 @@ describe('spawn page draft and positions', () => {
       attributeOverrides: { health: 100000, moveSpeed: 0 },
     }))
   })
+
+  it('shows the current spawn points in game and hides them on unmount', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const wrapper = mountPage()
+    expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', { visible: true, points: [] }, false)
+
+    await buttonByText(wrapper, '添加位置').trigger('click')
+    const coordinates = wrapper.findAll('.coordinate-row input')
+    await coordinates[0].setValue('5')
+    await coordinates[1].setValue('6')
+    await coordinates[2].setValue('0')
+    await wrapper.vm.$nextTick()
+    expect(command).toHaveBeenCalledWith(
+      'cheat.setSpawnPointOverlay',
+      { visible: true, points: [{ x: 5, y: 6, z: 0 }] },
+      false,
+    )
+
+    await wrapper.get('input[name="show-spawn-points"]').setValue(false)
+    await wrapper.vm.$nextTick()
+    expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', { visible: false, points: [] }, false)
+
+    wrapper.unmount()
+    expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', { visible: false }, false)
+  })
 })
