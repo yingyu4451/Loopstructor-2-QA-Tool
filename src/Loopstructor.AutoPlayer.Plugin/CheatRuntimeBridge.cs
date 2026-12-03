@@ -2812,7 +2812,7 @@ internal sealed class CheatRuntimeBridge
         if (!IsSafeSpawnId(enemyId))
         {
             return CheatExecutionResult.Fail(
-                "为避免破坏 Boss 波次和对象池账本，当前版本不允许生成 Boss、环境物、友军或特殊多节单位。",
+                "为避免破坏对象池账本，当前版本不允许生成环境物、友军或特殊多节单位。",
                 "UNSAFE_ENEMY_TYPE");
         }
 
@@ -5911,17 +5911,78 @@ internal sealed class CheatRuntimeBridge
         return value != null && (!(value is UnityEngine.Object unityObject) || unityObject != null);
     }
 
+    /// <summary>
+    /// 游戏内实际会出现在对局里的怪物枚举名（当前版本共 21 种，按 AI_ID 数值排序）。
+    /// 目录只列这些怪物，避免把 SO_EnemyCfg.datas 里遗留的旧怪或调试单位混进来。
+    /// 名称与图标仍从游戏 AI 信息配置读取，不在这里硬编码。
+    /// </summary>
+    private static readonly string[] GameplayEnemyIds =
+    {
+        "ShootingMonster",       // 1   AI_Enemy_Shoot_1
+        "SkullExplode",          // 4   AI_Enemy_Explode_1
+        "SkullGiant",            // 5   AI_Enemy_GiantMelee_1
+        "SmallSkull",            // 6   AI_Enemy_GatherExplode_1
+        "Eye",                   // 8   AI_Enemy_Boss_Eye
+        "BigSkullExplode",       // 30  AI_Enemy_GiantExplode_1
+        "HighSpeedExplode",      // 48  AI_Enemy_HighSpeedExplode_1
+        "SmallBeetle",           // 49  AI_Enemy_Explode_1_Beetle
+        "TeleportExplode",       // 50  AI_Enemy_Explode_1_Teleport
+        "BigBeetle",             // 52  AI_Enemy_GiantMelee_Beetle
+        "Crawler",               // 56  AI_Enemy_Crawler
+        "SmallFog",              // 57  AI_Enemy_SmallFog
+        "SkullGiantTree",        // 64  AI_Enemy_SkullGiantTree
+        "CoinCarrier",           // 100 AI_Enemy_CoinCarrier
+        "EnemyNormal1",          // 101 AI_Enemy_Normal1
+        "DoughnutBoss",          // 102 AI_Enemy_DoughnutBoss
+        "BigAirDropExplode",     // 103 AI_Enemy_BigAirDropExplode
+        "EnemyFast1",            // 104 AI_Enemy_Fast1
+        "EnemyGather1",          // 105 AI_Enemy_Gather1
+        "AirDropLandingExplode", // 106 AI_Enemy_AirDropLandingExplode
+        "GiantSandworm"          // 107 AI_Enemy_GiantSandworm
+    };
+
     private JArray SafeEnemyCatalogItems()
     {
         JArray result = new();
-        foreach (object value in Enum.GetValues(_aiIdType!))
+        foreach (string id in GameplayEnemyIds)
         {
-            string id = value.ToString() ?? string.Empty;
-            if (!IsSafeSpawnId(id) || !IsSafeConfiguredEnemy(value, out _)) continue;
+            object? value = TryParseEnemyId(id);
+            if (value == null || !TryResolveEnemyPrefab(value, out _)) continue;
             result.Add(BuildEnemyCatalogItem(value));
         }
 
         return result;
+    }
+
+    private object? TryParseEnemyId(string id)
+    {
+        try
+        {
+            return Enum.Parse(_aiIdType!, id, ignoreCase: false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private bool TryResolveEnemyPrefab(object aiId, out GameObject? prefab)
+    {
+        prefab = null;
+        object? configuration;
+        try
+        {
+            configuration = TryGetSingleton(_enemyConfigType!);
+        }
+        catch
+        {
+            return false;
+        }
+
+        object? entries = configuration == null ? null : GetMember(GetMember(configuration, "datas"), "Dic");
+        if (entries is not IDictionary dictionary || !dictionary.Contains(aiId)) return false;
+        prefab = GetMember(dictionary[aiId], "prefab") as GameObject;
+        return prefab != null;
     }
 
     private bool IsCatapultPoint(object value)
@@ -6066,36 +6127,12 @@ internal sealed class CheatRuntimeBridge
             return false;
         }
 
-        if (GetBool(ai, "IsBoss"))
-        {
-            reason = "当前版本不允许生成 Boss，以免破坏 Boss 结算账本：" + id + "。";
-            return false;
-        }
-
         Component? battleSystem = prefab!.GetComponent(_battleSystemType!);
         Component? receiver = prefab.GetComponent(_damageReceiverType!);
         Collider2D? collider = prefab.GetComponent<Collider2D>();
         if (battleSystem == null || receiver == null || collider == null)
         {
             reason = "该怪物预制体缺少战斗系统、受击组件或碰撞器，无法保证可被战车攻击：" + id + "。";
-            return false;
-        }
-
-        if (!GetBool(ai, "colliderOn"))
-        {
-            reason = "该怪物配置关闭了战斗碰撞器，不能作为可攻击怪物生成：" + id + "。";
-            return false;
-        }
-
-        if (!GetBool(ai, "NeedToBattle"))
-        {
-            reason = "该怪物配置未启用交战，战车不会将其作为目标：" + id + "。";
-            return false;
-        }
-
-        if (GetBool(receiver, "CanNotBeAttack") || GetBool(receiver, "GodMode"))
-        {
-            reason = "该怪物配置为不可攻击或无敌，不能通过作弊面板生成：" + id + "。";
             return false;
         }
 
@@ -6358,8 +6395,7 @@ internal sealed class CheatRuntimeBridge
     {
         if (string.IsNullOrWhiteSpace(id)) return false;
         string value = id.ToLowerInvariant();
-        return !value.Contains("boss")
-               && !value.Contains("multisegmentworm")
+        return !value.Contains("multisegmentworm")
                && !value.StartsWith("friendly_", StringComparison.Ordinal)
                && !value.StartsWith("environmentalobject_", StringComparison.Ordinal)
                && !value.StartsWith("deadenemy_", StringComparison.Ordinal);

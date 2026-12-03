@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.131
+./scripts/package.ps1 -Version 0.6.132
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.131-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.131-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.132-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.132-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.131",
+  "version": "0.6.132",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.131-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.132-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.130",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.130-to-0.6.131-win-x64.delta.zip",
+      "fromVersion": "0.6.131",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.131-to-0.6.132-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.131
-git push origin v0.6.131
+git tag v0.6.132
+git push origin v0.6.132
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.131
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.132
+
+- 「生成」页怪物目录改为游戏内实际出场的 21 种怪物（按 `AI_ID` 白名单），不再把 `SO_EnemyCfg.datas` 里的旧怪、孵化物和调试单位混进来；Crawler、SmallFog、SkullGiantTree、CoinCarrier、TeleportExplode 与 3 个 Boss 现在都会出现。
+- 放开 Boss、`NeedToBattle` / `colliderOn` 关闭以及带无敌/不可攻击受击组件的正式怪物生成；只保留预制体结构完整性检查，名单内的 3 个 Boss 可直接生成。
+- 测试：.NET 756、desktop vitest 63、node:test 10；Release 构建 0 警告。
 
 ### 0.6.131
 

@@ -1,0 +1,162 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+namespace Loopstructor.AutoPlayer.Tests;
+
+/// <summary>
+/// 生成页的怪物目录只列游戏内实际出场的 21 种怪物，并允许生成其中的 Boss；
+/// 旧的「枚举全集 + Boss/交战开关否决」会把遗留旧怪带进目录、同时漏掉 Crawler 等正式怪物。
+/// </summary>
+public sealed class GameplayEnemyCatalogContractTests
+{
+    private const string BridgeType = "Loopstructor.AutoPlayer.Plugin.CheatRuntimeBridge";
+
+    private static readonly string[] ExpectedGameplayIds =
+    {
+        "ShootingMonster",
+        "SkullExplode",
+        "SkullGiant",
+        "SmallSkull",
+        "Eye",
+        "BigSkullExplode",
+        "HighSpeedExplode",
+        "SmallBeetle",
+        "TeleportExplode",
+        "BigBeetle",
+        "Crawler",
+        "SmallFog",
+        "SkullGiantTree",
+        "CoinCarrier",
+        "EnemyNormal1",
+        "DoughnutBoss",
+        "BigAirDropExplode",
+        "EnemyFast1",
+        "EnemyGather1",
+        "AirDropLandingExplode",
+        "GiantSandworm"
+    };
+
+    [Fact]
+    public void Catalog_DeclaresExactlyThe21GameplayMonsters()
+    {
+        string[] declared = LoadGameplayEnemyIds(ReadBridgeSource());
+
+        Assert.Equal(ExpectedGameplayIds, declared);
+        Assert.Equal(declared.Length, declared.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void Catalog_WalksTheGameplayListInsteadOfEveryEnumValue()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        MethodDefinition catalog = RequireMethod(RequireType(assembly, BridgeType), "SafeEnemyCatalogItems");
+
+        Assert.DoesNotContain(Calls(catalog), call => call.Name == "GetValues");
+        Assert.Contains(Calls(catalog), call => call.Name == "TryParseEnemyId");
+        Assert.Contains(Calls(catalog), call => call.Name == "TryResolveEnemyPrefab");
+        Assert.Contains(Calls(catalog), call => call.Name == "BuildEnemyCatalogItem");
+
+        string source = ReadBridgeSource();
+        Assert.Contains("foreach (string id in GameplayEnemyIds)", source);
+    }
+
+    [Fact]
+    public void SpawnGate_AllowsBossesAndPrefabsWithBattleToggleOff()
+    {
+        string source = ReadBridgeSource();
+        string safeSpawn = ExtractMethod(source, "IsSafeSpawnId");
+        Assert.DoesNotContain("\"boss\"", safeSpawn);
+        Assert.Contains("multisegmentworm", safeSpawn);
+
+        string configured = ExtractMethod(source, "IsSafeConfiguredEnemy");
+        Assert.DoesNotContain("IsBoss", configured);
+        Assert.DoesNotContain("NeedToBattle", configured);
+        Assert.DoesNotContain("colliderOn", configured);
+        Assert.DoesNotContain("CanNotBeAttack", configured);
+        Assert.DoesNotContain("GodMode", configured);
+        Assert.Contains("_battleSystemType", configured);
+        Assert.Contains("_damageReceiverType", configured);
+    }
+
+    [Fact]
+    public void SpawnCommand_NoLongerTellsUsersBossesAreForbidden()
+    {
+        string source = ReadBridgeSource();
+        string spawn = ExtractMethod(source, "SpawnEnemy");
+
+        Assert.DoesNotContain("不允许生成 Boss", spawn);
+        Assert.Contains("UNSAFE_ENEMY_TYPE", spawn);
+    }
+
+    private static string[] LoadGameplayEnemyIds(string source)
+    {
+        int start = source.IndexOf("GameplayEnemyIds =", StringComparison.Ordinal);
+        Assert.True(start >= 0, "GameplayEnemyIds field was not found.");
+        int end = source.IndexOf("};", start, StringComparison.Ordinal);
+        Assert.True(end > start, "GameplayEnemyIds initializer was not closed.");
+        string block = source.Substring(start, end - start);
+        return System.Text.RegularExpressions.Regex.Matches(block, "\"([A-Za-z0-9_]+)\"")
+            .Cast<System.Text.RegularExpressions.Match>()
+            .Select(match => match.Groups[1].Value)
+            .ToArray();
+    }
+
+    /// <summary>从源码里截取一个方法体，避免把别的命令文案混进断言。</summary>
+    private static string ExtractMethod(string source, string name)
+    {
+        int signature = source.IndexOf(" " + name + "(", StringComparison.Ordinal);
+        Assert.True(signature >= 0, name + " was not found.");
+        int start = source.IndexOf('{', signature);
+        Assert.True(start > signature, name + " body was not found.");
+        int depth = 0;
+        for (int index = start; index < source.Length; index++)
+        {
+            if (source[index] == '{') depth++;
+            else if (source[index] == '}')
+            {
+                depth--;
+                if (depth == 0) return source.Substring(start, index - start + 1);
+            }
+        }
+
+        throw new InvalidOperationException(name + " body was not closed.");
+    }
+
+    private static string ReadBridgeSource()
+    {
+        string root = FindRepositoryRoot();
+        return File.ReadAllText(Path.Combine(root, "src", "Loopstructor.AutoPlayer.Plugin", "CheatRuntimeBridge.cs"));
+    }
+
+    private static AssemblyDefinition ReadPlugin()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Loopstructor.AutoPlayer.Plugin.dll");
+        Assert.True(File.Exists(path), "Plugin assembly was not copied to the test output: " + path);
+        return AssemblyDefinition.ReadAssembly(path);
+    }
+
+    private static TypeDefinition RequireType(AssemblyDefinition assembly, string fullName) =>
+        assembly.MainModule.Types.Single(type => type.FullName == fullName);
+
+    private static MethodDefinition RequireMethod(TypeDefinition type, string name) =>
+        type.Methods.Single(method => method.Name == name && !method.IsConstructor);
+
+    private static IEnumerable<MethodReference> Calls(MethodDefinition method) =>
+        method.Body.Instructions
+            .Where(instruction => instruction.OpCode.Code is Code.Call or Code.Callvirt)
+            .Select(instruction => instruction.Operand)
+            .OfType<MethodReference>();
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory != null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Loopstructor.AutoPlayer.sln")))
+                return directory.FullName;
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Repository root was not found.");
+    }
+}
