@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.136
+./scripts/package.ps1 -Version 0.6.137
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.136-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.136-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.137-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.137-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.136",
+  "version": "0.6.137",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.136-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.137-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.135",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.135-to-0.6.136-win-x64.delta.zip",
+      "fromVersion": "0.6.136",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.136-to-0.6.137-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.136
-git push origin v0.6.136
+git tag v0.6.137
+git push origin v0.6.137
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.136
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.137
+
+- 按最新游戏测试文档补齐主线流程清单：主菜单正式/Demo 双流程、自动重置/继续/档位隔离、首次正常结算回基地、选关与角色 1→2 免费/选关 2→3 另收 20 源液、普通层 +1 源液恢复点、营救战前→战斗→战后→正常结算、7 名副官/7 个槽位、大于 2 MiB 的合法流程档，以及基地/教学/自由战场的挂起/撤离恢复。
+- 近战副官与文档「基础升级」仍未接入（`character_8` / `preview_melee_join` 不存在），清单明确标记为阻塞，不把当前 7 名副官误判成失败。
+- 测试：.NET 761、desktop vitest 68、node:test 10；Release 构建 0 警告。
 
 ### 0.6.136
 
