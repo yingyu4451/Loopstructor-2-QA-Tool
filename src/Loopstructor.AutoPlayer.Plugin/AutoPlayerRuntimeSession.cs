@@ -132,11 +132,11 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
                                     && bridge.IsAvailable;
         if (baseContractAccepted)
         {
+            SteamSelectedAppIdPatch.TryInstall(_harmony, _logger.LogInfo);
             if (!_activation.IsPlayerMode)
             {
             SaveIsolationPatch.Install(_harmony, _activation.ProfileRoot, _logger.LogInfo);
             PlatformWriteIsolationPatch.Install(_harmony, _logger.LogInfo);
-            WishlistOverlayFallbackPatch.TryInstall(_harmony, _logger.LogInfo);
             GameArtifactIsolationPatch.Install(_harmony, _activation.ArtifactRoot, _logger.LogInfo);
             }
             else
@@ -144,6 +144,7 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
                 _logger.LogInfo("玩家模式已进入本机鉴权待命；不会重定向存档、平台写入或游戏诊断产物。");
             }
 
+            WishlistOverlayFallbackPatch.TryInstall(_harmony, _logger.LogInfo);
             GameOutcomeObserver.Install(_harmony, _logger.LogInfo);
             if (!MapSkipPatch.Install(_harmony, _logger.LogInfo))
             {

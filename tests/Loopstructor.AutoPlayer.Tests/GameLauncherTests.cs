@@ -40,10 +40,99 @@ public sealed class GameLauncherTests
         Assert.Equal(gameRoot, startInfo.WorkingDirectory);
         Assert.Equal(GameInstallValidator.DemoSteamAppId, startInfo.Environment["SteamAppId"]);
         Assert.Equal(GameInstallValidator.DemoSteamAppId, startInfo.Environment["SteamGameId"]);
+        Assert.Equal("1", startInfo.Environment[Protocol.DirectLaunchEnvironmentVariable]);
         Assert.Equal("1", startInfo.Environment[Protocol.EnabledEnvironmentVariable]);
         Assert.Equal("test-token", startInfo.Environment[Protocol.TokenEnvironmentVariable]);
         Assert.Equal("1", startInfo.Environment[Protocol.CheatModeAllowedEnvironmentVariable]);
         Assert.Equal(new[] { "-logFile", session.LogPath }, startInfo.ArgumentList);
+    }
+
+    [Fact]
+    public void TryCreateSteamStartInfo_UsesSteamForResidentPlayerSessions()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LoopstructorSteamLaunch", Guid.NewGuid().ToString("N"));
+        string install = Path.Combine(root, "steamapps", "common", "Loopstructor 2 Demo");
+        string artifactRoot = Path.Combine(root, "artifacts");
+        Directory.CreateDirectory(install);
+        Directory.CreateDirectory(artifactRoot);
+        string steamExe = Path.Combine(root, "steam.exe");
+        File.WriteAllText(steamExe, string.Empty);
+        GameInstallValidation game = new()
+        {
+            GameRoot = install,
+            ExecutablePath = Path.Combine(install, "Loopstructor 2_ Skyspine.exe"),
+            SteamAppId = GameInstallValidator.DemoSteamAppId
+        };
+        ActivationSession session = new()
+        {
+            GameRoot = install,
+            TicketPath = string.Empty,
+            IsPersistent = true,
+            ActivationMode = AutoPlayerActivationMode.ResidentPlayer,
+            EnvironmentVariables = new Dictionary<string, string>(),
+            Ticket = new LaunchTicket
+            {
+                ArtifactRoot = artifactRoot,
+                ProfileRoot = Path.Combine(root, "profile")
+            }
+        };
+
+        try
+        {
+            Assert.True(GameLauncher.TryCreateSteamStartInfo(game, session, out System.Diagnostics.ProcessStartInfo startInfo));
+
+            Assert.Equal(steamExe, startInfo.FileName);
+            Assert.Equal(
+                new[]
+                {
+                    "-applaunch",
+                    GameInstallValidator.DemoSteamAppId,
+                    "-logFile",
+                    session.LogPath,
+                    "-loopstructor-qa-steam-appid",
+                    GameInstallValidator.DemoSteamAppId
+                },
+                startInfo.ArgumentList);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TryCreateSteamStartInfo_DoesNotDivertAStandaloneBuild()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LoopstructorStandaloneLaunch", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        GameInstallValidation game = new()
+        {
+            GameRoot = root,
+            ExecutablePath = Path.Combine(root, "Loopstructor 2_ Skyspine.exe"),
+            SteamAppId = GameInstallValidator.DemoSteamAppId
+        };
+        ActivationSession session = new()
+        {
+            GameRoot = root,
+            TicketPath = string.Empty,
+            IsPersistent = true,
+            ActivationMode = AutoPlayerActivationMode.ResidentPlayer,
+            EnvironmentVariables = new Dictionary<string, string>(),
+            Ticket = new LaunchTicket
+            {
+                ArtifactRoot = Path.Combine(root, "artifacts"),
+                ProfileRoot = Path.Combine(root, "profile")
+            }
+        };
+
+        try
+        {
+            Assert.False(GameLauncher.TryCreateSteamStartInfo(game, session, out _));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

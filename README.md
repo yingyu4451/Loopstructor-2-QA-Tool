@@ -45,13 +45,13 @@ Loopstructor-2-QA-Tool.exe (Launcher)
 ./scripts/bootstrap.ps1
 ./scripts/build.ps1 -Configuration Release
 ./scripts/test.ps1 -Configuration Release -NoRestore -NoBuild
-./scripts/package.ps1 -Version 0.6.139
+./scripts/package.ps1 -Version 0.6.140
 ```
 
 - `build.ps1` 构建解决方案与 `desktop`，输出在各项目 `bin`/`dist` 目录。
 - `test.ps1` 依次运行：解决方案测试（TRX 输出到 `artifacts\TestResults`）、`Verification` 控制台校验、`pnpm typecheck`、`pnpm lint`、`pnpm test`。
 - `desktop` 的 Playwright E2E 由 `pnpm test:e2e` 单独运行（CI 会执行；本地需要可交互的桌面会话）。
-- `package.ps1` 需要 Node/pnpm 与 7-Zip，输出到 `artifacts\release\`：`Loopstructor-2-QA-Tool-0.6.139-win-x64.zip`、对应的 `.sha256` 和 `autoplayer-update-manifest.json`。`-SkipBuild` 可复用已有构建产物。
+- `package.ps1` 需要 Node/pnpm 与 7-Zip，输出到 `artifacts\release\`：`Loopstructor-2-QA-Tool-0.6.140-win-x64.zip`、对应的 `.sha256` 和 `autoplayer-update-manifest.json`。`-SkipBuild` 可复用已有构建产物。
 - 加 `-SkipBuild` 前必须先完成一次对应版本号的 Release 构建，否则包内二进制版本校验会失败。
 - 内循环提速：只改桌面端用 `build.ps1 -SkipPnpmInstall -SkipDotnetBuild` + `test.ps1 -NoRestore -NoBuild -SkipDotnet`（约 17 秒）；只改 C# 用 `-SkipDesktopBuild` / `-SkipDesktop`，可用 `-DotnetFilter` 定向测试。实测耗时与发布流水线开销见 [docs/release.md](docs/release.md)。
 
@@ -158,7 +158,8 @@ Plugin 端日志由 Host 合并显示；游戏处于非 Development Build 时不
 - 隔离 QA 拦截四个入口：`SteamAchievementController.UnlockAchievement`、`PlatformAchievementBridge.ReportIGPAchievement`、`SettlementDataTotalManager.TryAutoSendResultOnce`、`SteamAPI.RestartAppIfNecessary`。
 - 游戏产物重定向：`GameDebugLogs`、`LocalizationStartup.log`、`GameSettlementData`、`ObjectUseData` 写入产物根目录，不污染游戏安装目录。
 - 两种启动方式都通过进程环境变量注入 `SteamAppId` / `SteamGameId`，不写 `steam_appid.txt`；AppID 按所选安装的 Steam 清单解析（完整版 3841840 / Demo 3841850 / Playtest 3841860），不会把 Demo 启动替换成 Metro TD。`RestartAppIfNecessary` 补丁只在隔离 QA 安装。
-- Manager 直接启动时 Steam Overlay 不会注入，游戏内「加入愿望单」会回退到默认浏览器打开 Steam 商店页；通过 Steam 正常启动时仍使用原生 Overlay。
+- 玩家模式从 Manager 启动 Steam 库中的游戏时，优先用 `steam.exe -applaunch <AppID>` 拉起，以恢复 Steam Overlay、愿望单等 Steam 功能；插件同时把游戏内硬编码的完整版 AppID 校正为所选构建的 AppID。独立 QA 构建仍直接启动。
+- 如果 Overlay 仍不可用，游戏内「加入愿望单」会回退到默认浏览器打开 Steam 商店页；通过 Steam 正常启动时仍使用原生 Overlay。
 - 完整门禁、隔离与污染处理见 [docs/safety.md](docs/safety.md)。
 
 ## 更新机制
@@ -200,4 +201,4 @@ Plugin 端日志由 Host 合并显示；游戏处于非 Development Build 时不
 
 ## 版本
 
-当前版本 0.6.139。版本记录见 [docs/release.md](docs/release.md#版本记录)，发布流程与检查表见同一文档。
+当前版本 0.6.140。版本记录见 [docs/release.md](docs/release.md#版本记录)，发布流程与检查表见同一文档。

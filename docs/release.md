@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.139
+./scripts/package.ps1 -Version 0.6.140
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.139-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.139-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.140-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.140-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.139",
+  "version": "0.6.140",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.139-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.140-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.138",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.138-to-0.6.139-win-x64.delta.zip",
+      "fromVersion": "0.6.139",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.139-to-0.6.140-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.139
-git push origin v0.6.139
+git tag v0.6.140
+git push origin v0.6.140
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.139
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.140
+
+- 修复 Steam 功能丢失的根因：玩家模式下 Manager 先直接启动 exe，Steam Overlay 未注入；且游戏内 `SteamManager` 仍按硬编码完整版 AppID 初始化，Demo 可能被 `RestartAppIfNecessary` 换回完整版。玩家模式启动 Steam 库中的游戏时改用 `steam.exe -applaunch <AppID>`，并等待所选游戏进程；隔离 QA 仍直接启动。
+- 插件新增 `SteamSelectedAppIdPatch`：在 `SteamManager.EnsureInitialized` / `Awake` 前用所选构建的 AppID（env、启动参数或 `steam_appid.txt`）覆盖游戏硬编码的完整版 AppID；Manager 通过 `-loopstructor-qa-steam-appid` 传递所选值。
+- 愿望单兜底改为所有模式安装，并新增直接启动标记；仅 Manager 直接启动或 Steam Overlay 不可用时用默认浏览器打开商店页，Steam 正常启动仍用原生 Overlay。
+- 测试：.NET 770、desktop vitest 68、node:test 10；Release 构建 0 警告。
 
 ### 0.6.139
 

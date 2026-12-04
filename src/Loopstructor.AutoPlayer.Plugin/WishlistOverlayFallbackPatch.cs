@@ -47,7 +47,8 @@ internal static class WishlistOverlayFallbackPatch
 
     private static bool Prefix(object __instance)
     {
-        if (!IsManagerDirectLaunch() || !IsSteamMode()) return true;
+        if (!IsSteamMode()) return true;
+        if (!IsManagerDirectLaunch() && IsOverlayEnabled()) return true;
 
         FieldInfo? field = __instance.GetType().GetField(
             "steamWishListUrl",
@@ -68,15 +69,28 @@ internal static class WishlistOverlayFallbackPatch
     }
 
     internal static bool IsManagerDirectLaunch() =>
-        string.Equals(
-            Environment.GetEnvironmentVariable(Protocol.EnabledEnvironmentVariable),
-            "1",
-            StringComparison.Ordinal);
+        IsEnvironmentEnabled(Protocol.DirectLaunchEnvironmentVariable)
+        || IsEnvironmentEnabled(Protocol.EnabledEnvironmentVariable);
+
+    private static bool IsEnvironmentEnabled(string name) =>
+        string.Equals(Environment.GetEnvironmentVariable(name), "1", StringComparison.Ordinal);
 
     internal static bool IsSteamMode()
     {
         Type? type = AccessTools.TypeByName(PlatformModeType);
         PropertyInfo? property = type?.GetProperty("IsSteamMode", BindingFlags.Public | BindingFlags.Static);
         return property?.GetValue(null) is true;
+    }
+
+    internal static bool IsOverlayEnabled()
+    {
+        Type? type = AccessTools.TypeByName("Steamworks.SteamUtils");
+        MethodInfo? method = type?.GetMethod(
+            "IsOverlayEnabled",
+            BindingFlags.Public | BindingFlags.Static,
+            binder: null,
+            types: Type.EmptyTypes,
+            modifiers: null);
+        return method?.Invoke(null, null) is true;
     }
 }

@@ -308,6 +308,7 @@ public static class Protocol
     public const string ArtifactEnvironmentVariable = "LOOPSTRUCTOR_AUTOPLAYER_ARTIFACT_ROOT";
     public const string ExpectedAssemblySha256EnvironmentVariable = "LOOPSTRUCTOR_AUTOPLAYER_ASSEMBLY_SHA256";
     public const string CheatModeAllowedEnvironmentVariable = "LOOPSTRUCTOR_AUTOPLAYER_CHEAT_ALLOWED";
+    public const string DirectLaunchEnvironmentVariable = "LOOPSTRUCTOR_AUTOPLAYER_DIRECT_LAUNCH";
 
     /// <summary>
     /// 插件把游戏进程的报错写进游戏 artifact 根目录下的这个文件，Host 读取后并入运行日志。

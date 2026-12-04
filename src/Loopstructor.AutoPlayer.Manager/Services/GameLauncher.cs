@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Win32;
 using Loopstructor.AutoPlayer.Core;
 using Loopstructor.AutoPlayer.Manager.Models;
 using Newtonsoft.Json;
@@ -53,13 +54,27 @@ public sealed class GameLauncher
             _configWriter.Write(game.GameRoot, game.AssemblySha256);
             RotatePreviousLog(session.LogPath);
             RotateGameErrorLog(session.LogPath);
-            ProcessStartInfo startInfo = CreateStartInfo(game, session);
+            bool viaSteam = TryCreateSteamStartInfo(game, session, out ProcessStartInfo startInfo);
 
             Process? process = Process.Start(startInfo);
             if (process == null)
             {
                 session.DeleteTicket();
                 return new GameLaunchResult { Message = "Windows 未能创建游戏进程。" };
+            }
+
+            if (viaSteam)
+            {
+                process.Dispose();
+                process = WaitForGameProcess(game.ExecutablePath, TimeSpan.FromSeconds(30));
+                if (process == null)
+                {
+                    session.DeleteTicket();
+                    return new GameLaunchResult
+                    {
+                        Message = "Steam 已接受启动请求，但 30 秒内没有找到所选游戏进程。"
+                    };
+                }
             }
 
             session.ProcessId = process.Id;
@@ -75,7 +90,9 @@ public sealed class GameLauncher
             return new GameLaunchResult
             {
                 Success = true,
-                Message = $"Skyspine 已启动（PID {process.Id}）。",
+                Message = viaSteam
+                    ? $"Skyspine 已通过 Steam 启动（PID {process.Id}）。"
+                    : $"Skyspine 已启动（PID {process.Id}）。",
                 Session = session
             };
         }
@@ -102,12 +119,148 @@ public sealed class GameLauncher
         string steamAppId = ResolveSteamAppId(game);
         startInfo.Environment["SteamAppId"] = steamAppId;
         startInfo.Environment["SteamGameId"] = steamAppId;
+        startInfo.Environment[Protocol.DirectLaunchEnvironmentVariable] = "1";
         foreach ((string key, string value) in session.EnvironmentVariables)
         {
             startInfo.Environment[key] = value;
         }
 
         return startInfo;
+    }
+
+    /// <summary>
+    /// 玩家模式从 Manager 启动时改由 Steam 拉起所选应用，让 Steam Overlay
+    /// 正常注入；隔离 QA 仍直接启动，以保留环境变量激活与存档隔离。
+    /// </summary>
+    internal static bool TryCreateSteamStartInfo(
+        GameInstallValidation game,
+        ActivationSession session,
+        out ProcessStartInfo startInfo)
+    {
+        startInfo = new ProcessStartInfo();
+        if (!session.IsPersistent) return false;
+        if (!IsUnderSteamCommon(game.GameRoot)) return false;
+
+        string appId = ResolveSteamAppId(game);
+        if (appId.Length == 0 || appId.Any(character => !char.IsDigit(character))) return false;
+        if (!TryFindSteamExecutable(game.GameRoot, out string steamExe)) return false;
+
+        startInfo = new ProcessStartInfo(steamExe)
+        {
+            WorkingDirectory = Path.GetDirectoryName(steamExe) ?? string.Empty,
+            UseShellExecute = false
+        };
+        startInfo.ArgumentList.Add("-applaunch");
+        startInfo.ArgumentList.Add(appId);
+        startInfo.ArgumentList.Add("-logFile");
+        startInfo.ArgumentList.Add(session.LogPath);
+        startInfo.ArgumentList.Add("-loopstructor-qa-steam-appid");
+        startInfo.ArgumentList.Add(appId);
+        return true;
+    }
+
+    private static bool IsUnderSteamCommon(string gameRoot)
+    {
+        try
+        {
+            DirectoryInfo? directory = new(Path.GetFullPath(gameRoot));
+            while (directory != null)
+            {
+                if (string.Equals(directory.Name, "steamapps", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                directory = directory.Parent;
+            }
+        }
+        catch (Exception)
+        {
+            // Invalid paths are not Steam library installs.
+        }
+
+        return false;
+    }
+
+    private static bool TryFindSteamExecutable(string gameRoot, out string steamExe)
+    {
+        steamExe = string.Empty;
+        try
+        {
+            DirectoryInfo? directory = new(Path.GetFullPath(gameRoot));
+            while (directory != null)
+            {
+                if (string.Equals(directory.Name, "steamapps", StringComparison.OrdinalIgnoreCase))
+                {
+                    string candidate = Path.Combine(directory.Parent?.FullName ?? string.Empty, "steam.exe");
+                    if (File.Exists(candidate))
+                    {
+                        steamExe = candidate;
+                        return true;
+                    }
+                }
+
+                directory = directory.Parent;
+            }
+        }
+        catch (Exception)
+        {
+            // Fall through to the registry lookup.
+        }
+
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+            string? candidate = key?.GetValue("SteamExe") as string;
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                string? root = key?.GetValue("SteamPath") as string;
+                if (!string.IsNullOrWhiteSpace(root)) candidate = Path.Combine(root, "steam.exe");
+            }
+
+            if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
+            {
+                steamExe = Path.GetFullPath(candidate);
+                return true;
+            }
+        }
+        catch (Exception)
+        {
+            // Registry access is optional.
+        }
+
+        return false;
+    }
+
+    private static Process? WaitForGameProcess(string executablePath, TimeSpan timeout)
+    {
+        string processName = Path.GetFileNameWithoutExtension(executablePath);
+        string expectedPath = Path.GetFullPath(executablePath);
+        DateTime deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            foreach (Process candidate in Process.GetProcessesByName(processName))
+            {
+                try
+                {
+                    string actualPath = Path.GetFullPath(candidate.MainModule?.FileName ?? string.Empty);
+                    if (string.Equals(actualPath, expectedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return candidate;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Access to another process module is optional; keep polling.
+                }
+
+                candidate.Dispose();
+            }
+
+            Thread.Sleep(250);
+        }
+
+        return null;
     }
 
     internal static string ResolveSteamAppId(GameInstallValidation game) =>
