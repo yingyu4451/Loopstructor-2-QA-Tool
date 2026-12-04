@@ -96,6 +96,12 @@ internal static class RewardChestBypassPatch
                 _harmony = new Harmony(HarmonyId);
                 foreach (MethodInfo target in _startGateMethods)
                 {
+                    // 流程引导第二波有独立的“已解析同节点战斗数据”校验；
+                    // 跳过奖励箱门禁会让未领奖/未选关的引导点击直接进入这里，
+                    // 游戏随后抛出 InvalidOperationException。这里保留原门禁。
+                    if (string.Equals(target.Name, "ClickFlowGuidedWaveCore", StringComparison.Ordinal))
+                        continue;
+
                     _harmony.Patch(target, transpiler: harmonyTranspiler);
                 }
                 _harmony.Patch(_roomPanelSetBlocked, prefix: harmonyPrefix);

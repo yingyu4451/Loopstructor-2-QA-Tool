@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.140
+./scripts/package.ps1 -Version 0.6.141
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.140-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.140-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.141-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.141-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.140",
+  "version": "0.6.141",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.140-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.141-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.139",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.139-to-0.6.140-win-x64.delta.zip",
+      "fromVersion": "0.6.140",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.140-to-0.6.141-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.140
-git push origin v0.6.140
+git tag v0.6.141
+git push origin v0.6.141
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.140
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.141
+
+- 修复「不领奖励也能选关开战」在流程引导第二波触发的游戏异常：奖励箱门禁 transpiler 不再应用到 `StartWaveButton.ClickFlowGuidedWaveCore`，保留游戏自己的“第二波必须提供同节点独立且已解析战斗数据”校验；普通选关/开战和提交入口仍可跳过奖励箱。
+- 该异常是插件绕过奖励门禁后进入游戏未防御的引导状态导致的；关闭该开关也可以规避。流程引导第二波现在必须先走游戏正常选关/领奖状态，不再由插件强行开始。
+- 测试：.NET 770、desktop vitest 68、node:test 10；Release 构建 0 警告。
 
 ### 0.6.140
 

@@ -87,6 +87,7 @@ public sealed class RewardChestBypassContractTests
         Assert.Contains("StartWaveButton", source);
         Assert.Contains("ClickEvent", source);
         Assert.Contains("ClickFlowGuidedWaveCore", source);
+        Assert.Contains("if (string.Equals(target.Name, \"ClickFlowGuidedWaveCore\"", source);
         Assert.Contains("CommitPreparedWave", source);
         Assert.Contains("HasPendingLevelRewards", source);
         Assert.DoesNotContain("HasPendingBattleEvent", source);

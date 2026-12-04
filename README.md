@@ -45,13 +45,13 @@ Loopstructor-2-QA-Tool.exe (Launcher)
 ./scripts/bootstrap.ps1
 ./scripts/build.ps1 -Configuration Release
 ./scripts/test.ps1 -Configuration Release -NoRestore -NoBuild
-./scripts/package.ps1 -Version 0.6.140
+./scripts/package.ps1 -Version 0.6.141
 ```
 
 - `build.ps1` 构建解决方案与 `desktop`，输出在各项目 `bin`/`dist` 目录。
 - `test.ps1` 依次运行：解决方案测试（TRX 输出到 `artifacts\TestResults`）、`Verification` 控制台校验、`pnpm typecheck`、`pnpm lint`、`pnpm test`。
 - `desktop` 的 Playwright E2E 由 `pnpm test:e2e` 单独运行（CI 会执行；本地需要可交互的桌面会话）。
-- `package.ps1` 需要 Node/pnpm 与 7-Zip，输出到 `artifacts\release\`：`Loopstructor-2-QA-Tool-0.6.140-win-x64.zip`、对应的 `.sha256` 和 `autoplayer-update-manifest.json`。`-SkipBuild` 可复用已有构建产物。
+- `package.ps1` 需要 Node/pnpm 与 7-Zip，输出到 `artifacts\release\`：`Loopstructor-2-QA-Tool-0.6.141-win-x64.zip`、对应的 `.sha256` 和 `autoplayer-update-manifest.json`。`-SkipBuild` 可复用已有构建产物。
 - 加 `-SkipBuild` 前必须先完成一次对应版本号的 Release 构建，否则包内二进制版本校验会失败。
 - 内循环提速：只改桌面端用 `build.ps1 -SkipPnpmInstall -SkipDotnetBuild` + `test.ps1 -NoRestore -NoBuild -SkipDotnet`（约 17 秒）；只改 C# 用 `-SkipDesktopBuild` / `-SkipDesktop`，可用 `-DotnetFilter` 定向测试。实测耗时与发布流水线开销见 [docs/release.md](docs/release.md)。
 
@@ -114,7 +114,7 @@ Loopstructor-2-QA-Tool\
 - 写入类命令会在当前 QA profile 写入作弊标记；之后该 profile 的运行结果统一记为 `cheat-modified`，便于区分被改动过的证据。
 - 作弊会话依赖 Host 心跳；连接中断或心跳丢失时插件关闭作弊状态。
 - 游戏内快捷键：在「战斗」页开启后，不用切回工具，在游戏窗口内按 `F` 清除场上所有怪物、`F1` 结束当前波次（与游戏开发者模式同名按键一致）；快捷键只在作弊模式已启用且自动游玩未运行时生效，触发记录同样写入作弊审计。
-- 奖励箱选关：在「战斗」页打开「不领奖励也能选关开战」后，每关的未领取奖励箱都不再阻止选关和开战；设置会持久保存，连接游戏后自动恢复。该操作不领取、不清空奖励箱，待展示的战斗事件仍按原逻辑拦截。
+- 奖励箱选关：在「战斗」页打开「不领奖励也能选关开战」后，每关的未领取奖励箱都不再阻止选关和开战；设置会持久保存，连接游戏后自动恢复。该操作不领取、不清空奖励箱，待展示的战斗事件仍按原逻辑拦截；流程引导的第二波保留原奖励门禁，避免未选关时触发游戏的第二波数据异常。
 - 获取池：战车、道具、遗物目录可在「全部池」与「游戏配置池」之间切换。游戏配置池只显示本局真正能获得的内容：战车取当前局真实战车奖励池（`RewardManager.AllRazorRewards` + 当前地图战车库，含穿透/无人机等家族，自动展开各星级；未进入对局时回退奖励配置的 Tag 映射），遗物取奖励主池、可重复获取备用池与 BOSS/精英关奖励，消耗品取道具奖励配置。读取失败时该类别回退全部池，并在池开关状态里说明原因。
 - 常驻启动：在「战斗」页勾选的基地无敌、地图自由跳转、显示敌人 ID、显示 Buff 会持久保存；连接游戏并启用作弊后由 Host 自动恢复，失败按项重试。
 - 受击闪白：在「战斗」页的「敌人信息」里可把怪物受击闪白时长调到 0.05–5 秒；设置持久保存，连接游戏后自动应用，只影响表现。
@@ -201,4 +201,4 @@ Plugin 端日志由 Host 合并显示；游戏处于非 Development Build 时不
 
 ## 版本
 
-当前版本 0.6.140。版本记录见 [docs/release.md](docs/release.md#版本记录)，发布流程与检查表见同一文档。
+当前版本 0.6.141。版本记录见 [docs/release.md](docs/release.md#版本记录)，发布流程与检查表见同一文档。
