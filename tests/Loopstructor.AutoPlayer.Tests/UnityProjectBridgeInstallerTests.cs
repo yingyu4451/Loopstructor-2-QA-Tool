@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Loopstructor.AutoPlayer.Manager.Services;
+using Newtonsoft.Json.Linq;
 
 namespace Loopstructor.AutoPlayer.Tests;
 
@@ -15,6 +16,8 @@ public sealed class UnityProjectBridgeInstallerTests
         string projectRoot = Path.Combine(temporary.Root, "Loopstructor2");
         CreateDistribution(distributionRoot);
         CreateUnityProject(projectRoot);
+        string burstSettings = Path.Combine(projectRoot, "ProjectSettings", "Burst_DisableAssembliesForEditorCompilation.json");
+        WriteText(burstSettings, "{\"MonoBehaviour\":{\"DisabledAssemblies\":[\"Game.Other\"]}}");
         UnityProjectBridgeInstaller installer = new(CreateLayout(distributionRoot));
 
         var before = installer.Inspect(projectRoot);
@@ -38,16 +41,43 @@ public sealed class UnityProjectBridgeInstallerTests
         Assert.False(File.Exists(Path.Combine(managedRoot, "0Harmony.dll")));
         Assert.False(File.Exists(Path.Combine(managedRoot, "Newtonsoft.Json.dll")));
         Assert.True(installer.Inspect(projectRoot).BridgeInstalled);
+        string[] excludedAfterInstall = ReadBurstDisabledAssemblies(burstSettings);
+        Assert.Contains("Game.Other", excludedAfterInstall);
+        Assert.Contains("Loopstructor.QA.EditorBridge", excludedAfterInstall);
+        Assert.Contains("Loopstructor.AutoPlayer.EditorBridge.Runtime", excludedAfterInstall);
 
         File.WriteAllText(Path.Combine(packageRoot, "stale.txt"), "stale", Encoding.UTF8);
         var updated = installer.Install(projectRoot);
         Assert.True(updated.Success, updated.Message);
         Assert.Equal("Editor 连接组件已更新。重新聚焦 Unity，等待脚本编译完成。", updated.Message);
         Assert.False(File.Exists(Path.Combine(packageRoot, "stale.txt")));
+        Assert.Equal(excludedAfterInstall, ReadBurstDisabledAssemblies(burstSettings));
 
         var removed = installer.Uninstall(projectRoot);
         Assert.True(removed.Success, removed.Message);
         Assert.False(Directory.Exists(packageRoot));
+        Assert.Equal(new[] { "Game.Other" }, ReadBurstDisabledAssemblies(burstSettings));
+    }
+
+    [Fact]
+    public void InstallCreatesAndUninstallDeletesTheOwnedBurstExclusionFile()
+    {
+        using TemporaryDirectory temporary = new();
+        string distributionRoot = Path.Combine(temporary.Root, "distribution");
+        string projectRoot = Path.Combine(temporary.Root, "Loopstructor2");
+        CreateDistribution(distributionRoot);
+        CreateUnityProject(projectRoot);
+        string burstSettings = Path.Combine(projectRoot, "ProjectSettings", "Burst_DisableAssembliesForEditorCompilation.json");
+        UnityProjectBridgeInstaller installer = new(CreateLayout(distributionRoot));
+
+        Assert.True(installer.Install(projectRoot).Success);
+        Assert.True(File.Exists(burstSettings));
+        Assert.Equal(
+            new[] { "Loopstructor.QA.EditorBridge", "Loopstructor.AutoPlayer.EditorBridge.Runtime" },
+            ReadBurstDisabledAssemblies(burstSettings));
+
+        Assert.True(installer.Uninstall(projectRoot).Success);
+        Assert.False(File.Exists(burstSettings));
     }
 
     [Fact]
@@ -102,6 +132,13 @@ public sealed class UnityProjectBridgeInstallerTests
         WriteText(Path.Combine(root, "payload", "bepinex", "BepInEx", "core", "0Harmony.dll"), "do-not-copy");
         WriteText(Path.Combine(root, "payload", "plugin", "Newtonsoft.Json.dll"), "do-not-copy");
     }
+
+    private static string[] ReadBurstDisabledAssemblies(string path) =>
+        JObject.Parse(File.ReadAllText(path))["MonoBehaviour"]!["DisabledAssemblies"]!
+            .Values<string>()
+            .Where(name => name != null)
+            .Select(name => name!)
+            .ToArray();
 
     private static void CreateUnityProject(string root)
     {

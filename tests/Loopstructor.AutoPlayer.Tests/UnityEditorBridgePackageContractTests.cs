@@ -68,7 +68,7 @@ public sealed class UnityEditorBridgePackageContractTests
             "com.loopstructor.qa-editor-bridge",
             "package.json"))).Value<string>("version")!;
 
-        Assert.Equal("0.6.141", version);
+        Assert.Equal("0.6.142", version);
         Assert.Equal(version, pluginVersion);
         Assert.Equal(version, desktopVersion);
         Assert.Equal(version, bridgeVersion);

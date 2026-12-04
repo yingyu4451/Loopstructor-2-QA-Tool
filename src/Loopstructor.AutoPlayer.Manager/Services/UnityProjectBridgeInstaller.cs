@@ -1,4 +1,5 @@
 using Loopstructor.AutoPlayer.Manager.Models;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace Loopstructor.AutoPlayer.Manager.Services;
@@ -6,6 +7,12 @@ namespace Loopstructor.AutoPlayer.Manager.Services;
 public sealed class UnityProjectBridgeInstaller
 {
     public const string PackageName = "com.loopstructor.qa-editor-bridge";
+    private const string BurstDisableFileName = "Burst_DisableAssembliesForEditorCompilation.json";
+    private static readonly string[] BurstExcludedAssemblies =
+    {
+        "Loopstructor.QA.EditorBridge",
+        "Loopstructor.AutoPlayer.EditorBridge.Runtime"
+    };
 
     private readonly DistributionLayout _layout;
 
@@ -70,6 +77,7 @@ public sealed class UnityProjectBridgeInstaller
             if (updating) Directory.Move(packageRoot, backupRoot);
             Directory.Move(stagingRoot, packageRoot);
             TryDeleteDirectory(backupRoot);
+            EnsureBurstAssemblyExclusions(inspection.Path);
             UnityAssetMetaGuidRepairResult repaired = RepairUnityAssetMetaGuids(inspection.Path);
             UnityProjectInspection installed = Inspect(inspection.Path);
             string message = updating
@@ -114,6 +122,7 @@ public sealed class UnityProjectBridgeInstaller
         try
         {
             Directory.Delete(packageRoot, recursive: true);
+            RemoveBurstAssemblyExclusions(inspection.Path);
             return new EditorBridgeOperationResult
             {
                 Success = true,
@@ -138,6 +147,98 @@ public sealed class UnityProjectBridgeInstaller
             // 工程内 .meta 扫描失败不应阻塞连接组件安装；单文件级别的失败由 Repair 自己累计到 FailedCount。
             return new UnityAssetMetaGuidRepairResult();
         }
+    }
+
+    /// <summary>
+    /// 把 Editor Bridge 加入 Burst 排除名单。游戏工程自带的 0Harmony.dll 元数据无效，
+    /// Burst 扫描引用链时会在 domain reload 抛 BadImageFormatException；排除后不再扫描这两个程序集。
+    /// </summary>
+    private static void EnsureBurstAssemblyExclusions(string projectRoot)
+    {
+        try
+        {
+            string path = BurstDisablePath(projectRoot);
+            JObject root = ReadBurstDisableDocument(path);
+            JObject? mono = root["MonoBehaviour"] as JObject;
+            if (mono == null)
+            {
+                mono = new JObject();
+                root["MonoBehaviour"] = mono;
+            }
+
+            List<string> names = new();
+            if (mono["DisabledAssemblies"] is JArray disabled)
+            {
+                foreach (JToken item in disabled)
+                {
+                    string? name = item.Value<string>();
+                    if (!string.IsNullOrEmpty(name)) names.Add(name);
+                }
+            }
+
+            bool changed = mono["DisabledAssemblies"] is not JArray;
+            foreach (string name in BurstExcludedAssemblies)
+            {
+                if (names.Contains(name, StringComparer.Ordinal)) continue;
+                names.Add(name);
+                changed = true;
+            }
+
+            if (changed) mono["DisabledAssemblies"] = new JArray(names);
+            WriteBurstDisableDocument(path, root);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                              or JsonException or InvalidOperationException)
+        {
+            // 排除项写入失败不应阻塞安装；下次安装会重试。
+        }
+    }
+
+    /// <summary>卸载时只移除本工具写入的排除项，保留工程原有的 Burst 排除配置。</summary>
+    private static void RemoveBurstAssemblyExclusions(string projectRoot)
+    {
+        try
+        {
+            string path = BurstDisablePath(projectRoot);
+            if (!File.Exists(path)) return;
+            JObject root = ReadBurstDisableDocument(path);
+            if (root["MonoBehaviour"] is not JObject mono || mono["DisabledAssemblies"] is not JArray disabled) return;
+            for (int index = disabled.Count - 1; index >= 0; index--)
+            {
+                string? name = disabled[index]?.Value<string>();
+                if (name != null && BurstExcludedAssemblies.Contains(name, StringComparer.Ordinal)) disabled.RemoveAt(index);
+            }
+
+            if (disabled.Count == 0
+                && root.Properties().Count() == 1
+                && mono.Properties().Count() == 1)
+            {
+                File.Delete(path);
+                return;
+            }
+
+            WriteBurstDisableDocument(path, root);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // 卸载清理失败不影响包删除。
+        }
+    }
+
+    private static string BurstDisablePath(string projectRoot) =>
+        Path.Combine(projectRoot, "ProjectSettings", BurstDisableFileName);
+
+    private static JObject ReadBurstDisableDocument(string path)
+    {
+        if (!File.Exists(path)) return new JObject();
+        string text = File.ReadAllText(path);
+        return string.IsNullOrWhiteSpace(text) ? new JObject() : JObject.Parse(text);
+    }
+
+    private static void WriteBurstDisableDocument(string path, JObject root)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, root.ToString(Formatting.Indented), new System.Text.UTF8Encoding(false));
     }
 
     private string ResolvePackageSource()
