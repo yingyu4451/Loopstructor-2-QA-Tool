@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
-import { FolderOpen, Gamepad2, MonitorCog, Play, Plug, PlugZap, RefreshCw, ShieldCheck, Trash2 } from '../icons'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Check, FolderOpen, Gamepad2, MonitorCog, Play, Plug, PlugZap, RefreshCw, ShieldCheck, Trash2, Translate } from '../icons'
 import { useAppStore } from '../stores/app'
 import { useUiStore } from '../stores/ui'
 import EmptyState from '../components/EmptyState.vue'
+import type { GameLanguageOption } from '../types'
 
 const store = useAppStore()
 const ui = useUiStore()
@@ -18,11 +19,53 @@ const editorInstances = computed(() => {
   const selected = editorProject.value?.path.toLowerCase()
   return (store.snapshot?.editorInstances ?? []).filter(instance => !selected || instance.projectPath.toLowerCase() === selected)
 })
+const gameLanguages = computed(() => store.gameLanguages)
+const gameLanguage = computed(() => store.gameLanguage)
+const gameLanguageLoading = ref(true)
+const gameLanguageBusy = ref(false)
+const gameLanguageDisabled = computed(() =>
+  !store.connected || store.writeLocked || gameLanguageLoading.value || gameLanguageBusy.value)
+const gameLanguageStatus = computed<{ label: string; className: string; title: string }>(() => {
+  if (!store.connected) return { label: '未连接', className: '', title: '连接游戏后可切换游戏语言。' }
+  if (store.writeLocked) return { label: '自动游玩中', className: 'warning', title: '停止自动游玩后才能切换游戏语言。' }
+  if (gameLanguageLoading.value) return { label: '读取中', className: '', title: '正在读取游戏已启用的语言。' }
+  if (store.gameLanguageError) return { label: '不可用', className: 'warning', title: store.gameLanguageError }
+  if (gameLanguages.value.length === 0) return { label: '不可用', className: '', title: '当前游戏没有可切换的语言。' }
+  return { label: '已同步', className: 'online', title: '当前语言已写入游戏设置。' }
+})
 let editorRefreshTimer: number | undefined
+
+async function loadGameLanguages() {
+  if (!store.connected) {
+    gameLanguageLoading.value = false
+    return
+  }
+  gameLanguageLoading.value = true
+  try {
+    await store.refreshGameLanguages()
+  } finally {
+    gameLanguageLoading.value = false
+  }
+}
+
+async function chooseGameLanguage(language: GameLanguageOption) {
+  if (gameLanguageDisabled.value || language.value === store.gameLanguage) return
+  gameLanguageBusy.value = true
+  try {
+    await store.setGameLanguage(language.value)
+  } finally {
+    gameLanguageBusy.value = false
+  }
+}
 
 onMounted(() => {
   void store.refreshEditorInstances()
+  void loadGameLanguages()
   editorRefreshTimer = window.setInterval(() => void store.refreshEditorInstances(), 2000)
+})
+watch(() => store.connected, (connected) => {
+  if (connected) void loadGameLanguages()
+  else gameLanguageLoading.value = false
 })
 onBeforeUnmount(() => {
   if (editorRefreshTimer) window.clearInterval(editorRefreshTimer)
@@ -80,6 +123,31 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <section class="card mechanical-section game-language-section">
+      <header class="section-heading">
+        <div class="heading-with-icon"><Translate :size="21" /><div><h2>游戏语言</h2><p>切换后立即写入游戏设置。</p></div></div>
+        <span class="status-badge" :class="gameLanguageStatus.className" :title="gameLanguageStatus.title">{{ gameLanguageStatus.label }}</span>
+      </header>
+      <div v-if="gameLanguages.length > 0" class="language-grid" role="group" aria-label="游戏语言">
+        <button
+          v-for="language in gameLanguages"
+          :key="language.value"
+          type="button"
+          class="button compact language-chip"
+          :class="{ active: gameLanguage === language.value }"
+          :aria-pressed="gameLanguage === language.value"
+          :disabled="gameLanguageDisabled"
+          @click="chooseGameLanguage(language)"
+        >
+          <Check v-if="gameLanguage === language.value" :size="14" />
+          <span>{{ language.displayName }}</span>
+        </button>
+      </div>
+      <p v-else class="language-empty">
+        {{ !store.connected ? '连接游戏后读取可用语言。' : (gameLanguageLoading ? '正在读取可用语言。' : (store.gameLanguageError || '当前游戏没有可切换的语言。')) }}
+      </p>
+    </section>
+
     <section class="card mechanical-section editor-section">
       <header class="section-heading">
         <div class="heading-with-icon"><MonitorCog :size="21" /><div><h2 translate="no">Unity Editor</h2><p>{{ editorConnection?.runtimeReady ? 'Play Mode 运行控制已就绪' : editorConnection?.success ? 'Edit Mode 已连接' : editorProject?.bridgeInstalled ? '连接组件已安装' : '等待选择工程' }}</p></div></div>
@@ -117,4 +185,3 @@ onBeforeUnmount(() => {
     </section>
   </div>
 </template>
-

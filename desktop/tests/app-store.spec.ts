@@ -101,6 +101,41 @@ describe('desktop application store', () => {
     expect(follow.gameSpeedOverrideEnabled).toBe(false)
   })
 
+  it('loads the enabled in-game languages and switches through the cheat channel', async () => {
+    const languages = [
+      { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
+      { value: 5, name: 'French', code: 'fr', displayName: 'Français' },
+    ]
+    const cheatCommand = vi.fn(async (command: string) => command === 'cheat.queryGameLanguages'
+      ? { success: true, message: '已读取游戏可用语言。', data: { current: 5, languages } }
+      : { success: true, message: '游戏语言已切换为 简体中文，并写入游戏设置。', data: { current: 0, languages } })
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+
+    await store.refreshGameLanguages()
+    expect(store.gameLanguages.map((language) => language.code)).toEqual(['zh', 'fr'])
+    expect(store.gameLanguage).toBe(5)
+
+    const switched = await store.setGameLanguage(0)
+    expect(switched).toBe(true)
+    expect(store.gameLanguage).toBe(0)
+    expect(cheatCommand).toHaveBeenLastCalledWith('cheat.setGameLanguage', { value: 0 })
+    expect(useUiStore().activeToast?.message ?? '').toContain('游戏语言')
+  })
+
+  it('blocks language switching while an automation session is active', async () => {
+    const cheatCommand = vi.fn()
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot(true))
+
+    const result = await store.setGameLanguage(0)
+
+    expect(result).toBe(false)
+    expect(cheatCommand).not.toHaveBeenCalled()
+  })
+
   it('persists route changes through the typed preload API', async () => {
     const saveSettings = vi.fn(async (settings) => settings)
     window.loopstructorDesktop = { saveSettings } as unknown as DesktopApi

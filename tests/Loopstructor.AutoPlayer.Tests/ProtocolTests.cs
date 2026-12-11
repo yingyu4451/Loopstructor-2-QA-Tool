@@ -139,9 +139,9 @@ public sealed class ProtocolTests
     [Fact]
     public void CheatCommands_ExposeOnlyNamespacedFixedOperations()
     {
-        Assert.Equal(44, CheatCommands.All.Count);
+        Assert.Equal(46, CheatCommands.All.Count);
         Assert.Equal(31, CheatCommands.Mutations.Count);
-        Assert.Equal(10, CheatCommands.AutoPlayObservationCommands.Count);
+        Assert.Equal(11, CheatCommands.AutoPlayObservationCommands.Count);
         Assert.All(CheatCommands.All, command => Assert.StartsWith("cheat.", command, StringComparison.Ordinal));
         Assert.DoesNotContain(CheatCommands.All, command => command.Contains("reflect", StringComparison.OrdinalIgnoreCase));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SpawnEnemy));
@@ -157,6 +157,13 @@ public sealed class ProtocolTests
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetTimeSpeed));
         Assert.Contains(CheatCommands.SetTimeSpeed, CheatCommands.All);
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetTimeSpeed));
+        Assert.Contains(CheatCommands.SetGameLanguage, CheatCommands.All);
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.SetGameLanguage));
+        // 语言切换不写作弊标记，但自动游玩期间仍由“非观察命令”规则禁止。
+        Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetGameLanguage));
+        Assert.Contains(CheatCommands.QueryGameLanguages, CheatCommands.All);
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.QueryGameLanguages));
+        Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.QueryGameLanguages));
         Assert.Contains(CheatCommands.QueryRunEvents, CheatCommands.All);
         Assert.False(CheatCommands.IsMutationCommand(CheatCommands.QueryRunEvents));
         Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.QueryRunEvents));

@@ -194,6 +194,11 @@ internal sealed class CheatController : IDisposable
             return CheatExecutionResult.Ok("已读取作弊模式状态。", BuildStateData());
         }
 
+        if (string.Equals(command, CheatCommands.QueryGameLanguages, StringComparison.OrdinalIgnoreCase))
+        {
+            return _runtime.QueryGameLanguages();
+        }
+
         if (string.Equals(command, CheatCommands.SetHotkeysEnabled, StringComparison.OrdinalIgnoreCase))
         {
             return SetHotkeysEnabled(arguments.Value<bool?>("enabled") == true);
@@ -250,6 +255,7 @@ internal sealed class CheatController : IDisposable
             "cheat.removespawnpoint" => _runtime.RemoveSpawnPoint(arguments),
             "cheat.clearspawnpoints" => _runtime.ClearSpawnPoints(),
             "cheat.setmapskipenabled" => SetMapSkipEnabled(arguments),
+            "cheat.setgamelanguage" => _runtime.SetGameLanguage(arguments),
             _ => CheatExecutionResult.Fail("未知的作弊命令：" + command, "UNKNOWN_CHEAT_COMMAND")
         };
     }
@@ -523,6 +529,7 @@ internal sealed class CheatController : IDisposable
             ["hotkeysEnabled"] = HotkeysEnabled,
             ["hotkeysAvailable"] = _hotkeys.IsReady,
             ["catalogPoolMode"] = _runtime.CatalogPoolMode,
+            ["gameLanguage"] = _runtime.GameLanguage is int gameLanguage ? new JValue(gameLanguage) : JValue.CreateNull(),
             ["timeSpeed"] = _runtime.CurrentTimeSpeed is float timeSpeed ? new JValue(timeSpeed) : JValue.CreateNull(),
             ["timeSpeedOverride"] = _runtime.TimeSpeedOverrideActive,
             ["availabilityReason"] = BuildAvailabilityReason(),

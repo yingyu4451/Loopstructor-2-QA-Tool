@@ -57,6 +57,7 @@ import keyboardIcon from '@iconify-icons/mdi/keyboard'
 import scriptTextIcon from '@iconify-icons/mdi/script-text-outline'
 import listChecksIcon from '@iconify-icons/mdi/format-list-checks'
 import routeIcon from '@iconify-icons/mdi/routes'
+import translateIcon from '@iconify-icons/mdi/translate'
 
 function iconComponent(name: string, icon: IconifyIcon) {
   return defineComponent({
@@ -128,3 +129,4 @@ export const Keyboard = iconComponent('KeyboardIcon', keyboardIcon)
 export const ScriptText = iconComponent('ScriptTextIcon', scriptTextIcon)
 export const ListChecks = iconComponent('ListChecksIcon', listChecksIcon)
 export const RouteIcon = iconComponent('RouteIcon', routeIcon)
+export const Translate = iconComponent('TranslateIcon', translateIcon)

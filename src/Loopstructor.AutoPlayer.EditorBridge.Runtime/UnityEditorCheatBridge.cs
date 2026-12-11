@@ -169,6 +169,8 @@ internal sealed class EditorCheatRuntime : IDisposable
                 return EditorCheatResponse.From(CheatExecutionResult.Ok("已读取 QA 项目目录。", m_bridge.QueryCatalog()));
             if (string.Equals(command, CheatCommands.QueryState, StringComparison.Ordinal))
                 return EditorCheatResponse.From(CheatExecutionResult.Ok("已读取 QA 运行状态。", BuildState()));
+            if (string.Equals(command, CheatCommands.QueryGameLanguages, StringComparison.Ordinal))
+                return EditorCheatResponse.From(m_bridge.QueryGameLanguages());
             if (!m_enabled) return EditorCheatResponse.Fail("Editor 运行控制已停用。", "CHEAT_MODE_DISABLED");
 
             CheatExecutionResult result = command switch
@@ -214,6 +216,7 @@ internal sealed class EditorCheatRuntime : IDisposable
                 CheatCommands.SetHotkeysEnabled => SetHotkeysEnabled(arguments),
                 CheatCommands.SetCatalogPoolMode => m_bridge.SetCatalogPoolMode(arguments.Value<string?>("mode")),
                 CheatCommands.SetTimeSpeed => m_bridge.SetTimeSpeed(arguments),
+                CheatCommands.SetGameLanguage => m_bridge.SetGameLanguage(arguments),
                 _ => CheatExecutionResult.Fail("未知的作弊命令：" + command, "UNKNOWN_CHEAT_COMMAND")
             };
             return EditorCheatResponse.From(result);
@@ -393,6 +396,7 @@ internal sealed class EditorCheatRuntime : IDisposable
             ["hotkeysEnabled"] = m_hotkeysEnabled,
             ["hotkeysAvailable"] = m_hotkeys.IsReady,
             ["catalogPoolMode"] = m_bridge.CatalogPoolMode,
+            ["gameLanguage"] = m_bridge.GameLanguage is int gameLanguage ? new JValue(gameLanguage) : JValue.CreateNull(),
             ["timeSpeed"] = m_bridge.CurrentTimeSpeed is float timeSpeed ? new JValue(timeSpeed) : JValue.CreateNull(),
             ["timeSpeedOverride"] = m_bridge.TimeSpeedOverrideActive,
             ["spawnPointCapture"] = m_bridge.SpawnPointCaptureData(),

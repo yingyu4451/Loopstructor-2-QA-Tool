@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { cloneSettings } from '../settings-clone'
-import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry } from '../types'
+import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry } from '../types'
 import { useUiStore } from './ui'
 
 const persistentCheatOrder: PersistentCheatOption[] = ['baseGodMode', 'mapSkipEnabled', 'enemyIdsVisible', 'enemyBuffsVisible']
@@ -13,7 +13,7 @@ const mutationCommands = new Set([
   'cheat.modifyVehicle', 'cheat.setVehicleEnchantment', 'cheat.modifyEnemy', 'cheat.grantRelic',
   'cheat.grantAllRelics', 'cheat.removeRelic', 'cheat.removeAllRelics', 'cheat.spawnEnemy',
   'cheat.setMapSkipEnabled', 'cheat.setSpawnPointCapture', 'cheat.removeSpawnPoint', 'cheat.clearSpawnPoints',
-  'cheat.setCatalogPoolMode',
+  'cheat.setCatalogPoolMode', 'cheat.setGameLanguage',
 ])
 const cheatRoutes = new Set<RouteKey>(['vehicles', 'items', 'relics', 'battle', 'events', 'objects', 'spawn'])
 const routeKeys: readonly RouteKey[] = ['game', 'saves', 'autoplay', 'vehicles', 'items', 'relics', 'battle', 'events', 'objects', 'spawn', 'flowtest', 'diagnostics', 'settings']
@@ -29,6 +29,9 @@ export const useAppStore = defineStore('app', {
     cheatState: undefined as Record<string, any> | undefined,
     vehicles: [] as Record<string, any>[],
     enemies: [] as Record<string, any>[],
+    gameLanguages: [] as GameLanguageOption[],
+    gameLanguage: undefined as number | undefined,
+    gameLanguageError: '',
     automationSetup: undefined as AutomationSetup | undefined,
     flowProgress: undefined as FlowProgressResponse | undefined,
     saveBackupCatalog: undefined as SaveBackupCatalog | undefined,
@@ -72,6 +75,9 @@ export const useAppStore = defineStore('app', {
           this.cheatState = undefined
           this.vehicles = []
           this.enemies = []
+          this.gameLanguages = []
+          this.gameLanguage = undefined
+          this.gameLanguageError = ''
           this.automationSetup = undefined
           this.flowProgress = undefined
           if (this.snapshot && connection) {
@@ -97,6 +103,11 @@ export const useAppStore = defineStore('app', {
       if (!isRouteKey(this.currentRoute)) this.currentRoute = 'game'
       this.snapshot = snapshot
       this.connected = snapshot.connection.trusted
+      if (!snapshot.connection.trusted) {
+        this.gameLanguages = []
+        this.gameLanguage = undefined
+        this.gameLanguageError = ''
+      }
       if (becameConnected && cheatRoutes.has(this.currentRoute)) {
         void this.refreshCheat(false)
       }
@@ -472,6 +483,47 @@ export const useAppStore = defineStore('app', {
     async refreshEnemies() {
       const response = await this.command('cheat.queryEnemies', {}, false)
       if (response?.success) this.enemies = response.data?.enemies ?? []
+    },
+    async refreshGameLanguages() {
+      if (!this.connected) return false
+      try {
+        const response = await window.loopstructorDesktop.cheatCommand('cheat.queryGameLanguages', {})
+        if (!response?.success) {
+          this.gameLanguages = []
+          this.gameLanguage = undefined
+          this.gameLanguageError = response?.message || '读取游戏语言失败。'
+          return false
+        }
+        this.applyGameLanguageData(response.data)
+        return true
+      } catch (error) {
+        this.gameLanguages = []
+        this.gameLanguage = undefined
+        this.gameLanguageError = error instanceof Error ? error.message : String(error)
+        return false
+      }
+    },
+    applyGameLanguageData(data: Record<string, any> | undefined) {
+      const languages = Array.isArray(data?.languages) ? data.languages : []
+      this.gameLanguages = languages
+        .filter((item) => item && Number.isInteger(item.value))
+        .map((item) => ({
+          value: Number(item.value),
+          name: String(item.name ?? ''),
+          code: String(item.code ?? ''),
+          displayName: String(item.displayName || item.name || item.value),
+        }))
+      const current = Number(data?.current)
+      this.gameLanguage = Number.isFinite(current) ? current : undefined
+      this.gameLanguageError = ''
+    },
+    async setGameLanguage(value: number) {
+      if (this.gameLanguage === value) return true
+      const response = await this.command('cheat.setGameLanguage', { value })
+      if (!response?.success) return false
+      if (Array.isArray(response.data?.languages)) this.applyGameLanguageData(response.data)
+      this.gameLanguage = Number.isFinite(Number(response.data?.current)) ? Number(response.data?.current) : value
+      return true
     },
     async refreshAutomationSetup() {
       const response = await useUiStore().run(() => window.loopstructorDesktop.queryAutomationSetup())

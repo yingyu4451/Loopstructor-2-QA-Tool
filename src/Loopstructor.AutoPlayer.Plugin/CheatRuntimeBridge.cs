@@ -367,6 +367,9 @@ internal sealed class CheatRuntimeBridge
     private Type? _catapultBaseType;
     private Type? _linePointType;
     private Type? _guiSaveHandlerType;
+    private Type? _guiSettingSaveHandlerType;
+    private Type? _localizationTextCfgType;
+    private Type? _languageType;
     private Type? _updateVehicleStateEventHandlerType;
     private Type? _buffAcceptorType;
     private Type? _buffManagerType;
@@ -392,6 +395,22 @@ internal sealed class CheatRuntimeBridge
 
     /// <summary>当前作弊目录的获取池模式（全部池或游戏配置池）。</summary>
     public string CatalogPoolMode => _catalogPoolMode;
+
+    /// <summary>当前游戏语言值；语言设置尚未初始化或旧版本缺少接口时为空。</summary>
+    public int? GameLanguage
+    {
+        get
+        {
+            try
+            {
+                return ReadGameLanguage();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
 
     /// <summary>工具是否正在覆盖游戏时间倍率。</summary>
     public bool TimeSpeedOverrideActive => _timeSpeedBeforeOverride.HasValue;
@@ -484,6 +503,10 @@ internal sealed class CheatRuntimeBridge
         _catapultBaseType = Require("MetroTD.CatapultSystem.CatapultBase");
         _linePointType = Require("MetroTD.LineSystem.LinePoint");
         _guiSaveHandlerType = Require("GuiSaveHandler");
+        // 语言设置是可选能力：旧版本游戏缺少这些类型时只影响语言命令，不降低整个作弊运行时可用性。
+        _guiSettingSaveHandlerType = FindType("MetroTD.SaveHandler.GuiSettingSaveHandler");
+        _localizationTextCfgType = FindType("MetroTD.UISystem.SO_LocalizationTextCfg");
+        _languageType = FindType("MetroTD.Localization.Language");
         _updateVehicleStateEventHandlerType = Require("MetroTD.LineSystem.UpdateVehicleStateEventHandler");
         _buffAcceptorType = Require("MetroTD.BuffSystem.IBuffAcceptor");
         _buffManagerType = Require("ActFramework_ByHZR.StatusEffect.BuffManagerOnAgentMono");
@@ -534,6 +557,261 @@ internal sealed class CheatRuntimeBridge
         _catalogPoolMode = CheatCatalogPoolModes.All;
         InvalidateRuntimeCatalogCache();
     }
+
+    /// <summary>读取游戏内已启用语言与当前语言。</summary>
+    public CheatExecutionResult QueryGameLanguages()
+    {
+        EnsureAvailable();
+        try
+        {
+            if (!TryReadGameLanguages(out int current, out List<GameLanguageEntry> languages, out bool fromGameConfig))
+            {
+                return CheatExecutionResult.Fail(BuildGameLanguageUnavailableReason(), "GAME_LANGUAGE_UNAVAILABLE");
+            }
+
+            return CheatExecutionResult.Ok(
+                "已读取游戏可用语言。",
+                BuildGameLanguageData(current, languages, fromGameConfig));
+        }
+        catch (Exception exception)
+        {
+            return CheatExecutionResult.Fail(
+                "读取游戏语言失败：" + Unwrap(exception).Message,
+                "GAME_LANGUAGE_READ_FAILED");
+        }
+    }
+
+    /// <summary>调用游戏官方设置接口切换语言，并写入游戏设置。</summary>
+    public CheatExecutionResult SetGameLanguage(JObject arguments)
+    {
+        EnsureAvailable();
+        if (_guiSettingSaveHandlerType == null || _languageType == null)
+        {
+            return CheatExecutionResult.Fail(BuildGameLanguageUnavailableReason(), "GAME_LANGUAGE_UNAVAILABLE");
+        }
+
+        int? requested = arguments.Value<int?>("value");
+        if (!requested.HasValue)
+        {
+            return CheatExecutionResult.Fail("缺少要切换的游戏语言。", "INVALID_GAME_LANGUAGE");
+        }
+
+        if (!Enum.IsDefined(_languageType, requested.Value))
+        {
+            return CheatExecutionResult.Fail(
+                "无法识别的游戏语言值：" + requested.Value + "。",
+                "INVALID_GAME_LANGUAGE");
+        }
+
+        try
+        {
+            if (!TryReadGameLanguages(out _, out List<GameLanguageEntry> languages, out bool fromGameConfig))
+            {
+                return CheatExecutionResult.Fail(BuildGameLanguageUnavailableReason(), "GAME_LANGUAGE_UNAVAILABLE");
+            }
+
+            GameLanguageEntry? target = languages.FirstOrDefault(entry => entry.Value == requested.Value);
+            if (target == null)
+            {
+                return CheatExecutionResult.Fail("游戏内没有启用该语言。", "GAME_LANGUAGE_NOT_ENABLED");
+            }
+
+            object? handler = TryGetSingleton(_guiSettingSaveHandlerType);
+            if (handler == null)
+            {
+                return CheatExecutionResult.Fail(
+                    "游戏设置尚未初始化，请等待主菜单加载完成。",
+                    "GAME_LANGUAGE_UNAVAILABLE");
+            }
+
+            MethodInfo? changeLanguage = _guiSettingSaveHandlerType.GetMethod(
+                "ChangeLanguage",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+                null,
+                new[] { typeof(int) },
+                null);
+            if (changeLanguage == null)
+            {
+                return CheatExecutionResult.Fail("当前游戏版本没有语言切换接口。", "GAME_LANGUAGE_UNAVAILABLE");
+            }
+
+            changeLanguage.Invoke(handler, new object[] { requested.Value });
+            int? actual = ReadGameLanguage();
+            if (actual != requested.Value)
+            {
+                return CheatExecutionResult.Fail(
+                    "游戏没有接受语言切换（当前 " +
+                    (actual?.ToString(CultureInfo.InvariantCulture) ?? "未知") + "）。",
+                    "GAME_LANGUAGE_SWITCH_FAILED");
+            }
+
+            return CheatExecutionResult.Changed(
+                "游戏语言已切换为 " + GameLanguageNativeName(target.Name) + "，并写入游戏设置。",
+                BuildGameLanguageData(actual.Value, languages, fromGameConfig));
+        }
+        catch (Exception exception)
+        {
+            return CheatExecutionResult.Fail(
+                "切换游戏语言失败：" + Unwrap(exception).Message,
+                "GAME_LANGUAGE_SWITCH_FAILED");
+        }
+    }
+
+    private int? ReadGameLanguage()
+    {
+        if (_guiSettingSaveHandlerType == null) return null;
+        object? handler = TryGetSingleton(_guiSettingSaveHandlerType);
+        object? settingInfo = handler == null ? null : GetMember(handler, "SettingInfo");
+        object? language = settingInfo == null ? null : GetMember(settingInfo, "language");
+        return language == null ? null : Convert.ToInt32(language, CultureInfo.InvariantCulture);
+    }
+
+    private bool TryReadGameLanguages(
+        out int current,
+        out List<GameLanguageEntry> languages,
+        out bool fromGameConfig)
+    {
+        current = 0;
+        languages = new List<GameLanguageEntry>();
+        fromGameConfig = false;
+        if (_guiSettingSaveHandlerType == null || _languageType == null) return false;
+
+        object? handler = TryGetSingleton(_guiSettingSaveHandlerType);
+        object? settingInfo = handler == null ? null : GetMember(handler, "SettingInfo");
+        object? language = settingInfo == null ? null : GetMember(settingInfo, "language");
+        if (language == null) return false;
+        current = Convert.ToInt32(language, CultureInfo.InvariantCulture);
+
+        fromGameConfig = TryCollectConfiguredLanguages(languages, out bool configSupported);
+        if (!fromGameConfig)
+        {
+            // 配置接口存在但尚未就绪时不要退化成枚举全集，否则会把游戏未启用的语言也列出来。
+            if (configSupported) return false;
+            foreach (object value in Enum.GetValues(_languageType)) AddGameLanguage(languages, value);
+        }
+
+        return languages.Count > 0;
+    }
+
+    private bool TryCollectConfiguredLanguages(List<GameLanguageEntry> languages, out bool supported)
+    {
+        supported = false;
+        if (_localizationTextCfgType == null || _languageType == null) return false;
+
+        Type listType = typeof(List<>).MakeGenericType(_languageType);
+        MethodInfo? collect = _localizationTextCfgType.GetMethod(
+            "CollectEnabledLanguages",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+            null,
+            new[] { listType },
+            null);
+        if (collect == null) return false;
+        supported = true;
+
+        try
+        {
+            object? cfg = TryGetSingleton(_localizationTextCfgType);
+            if (cfg == null) return false;
+
+            object? list = Activator.CreateInstance(listType);
+            if (list == null) return false;
+            collect.Invoke(cfg, new[] { list });
+            foreach (object? value in (IEnumerable)list)
+            {
+                if (value != null) AddGameLanguage(languages, value);
+            }
+
+            return languages.Count > 0;
+        }
+        catch (Exception exception)
+        {
+            _warningLogger?.Invoke("读取游戏语言配置失败：" + Unwrap(exception).Message);
+            return false;
+        }
+    }
+
+    private static void AddGameLanguage(List<GameLanguageEntry> languages, object value)
+    {
+        int numeric = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        if (languages.Any(entry => entry.Value == numeric)) return;
+        string name = value.ToString() ?? numeric.ToString(CultureInfo.InvariantCulture);
+        languages.Add(new GameLanguageEntry(numeric, name, GameLanguageCode(name)));
+    }
+
+    private static JObject BuildGameLanguageData(
+        int current,
+        IReadOnlyList<GameLanguageEntry> languages,
+        bool fromGameConfig)
+    {
+        JArray items = new();
+        foreach (GameLanguageEntry language in languages)
+        {
+            items.Add(new JObject
+            {
+                ["value"] = language.Value,
+                ["name"] = language.Name,
+                ["code"] = language.Code,
+                ["displayName"] = GameLanguageNativeName(language.Name)
+            });
+        }
+
+        return new JObject
+        {
+            ["current"] = current,
+            ["languages"] = items,
+            ["source"] = fromGameConfig ? "gameConfig" : "enum"
+        };
+    }
+
+    private string BuildGameLanguageUnavailableReason()
+    {
+        if (_guiSettingSaveHandlerType == null || _languageType == null)
+        {
+            return "当前游戏版本没有语言设置接口。";
+        }
+
+        return "游戏语言设置尚未初始化，请等待主菜单加载完成。";
+    }
+
+    private static string GameLanguageCode(string name) => name switch
+    {
+        "SimplifiedChinese" => "zh",
+        "TraditionalChinese" => "zh-Hant",
+        "English" => "en-US",
+        "Japanese" => "ja-JP",
+        "Dutch" => "nl",
+        "French" => "fr",
+        "German" => "de",
+        "Italian" => "it",
+        "Korean" => "ko",
+        "Polish" => "pl",
+        "Portuguese" => "pt",
+        "Russian" => "ru",
+        "Spanish" => "es",
+        "Swedish" => "sv",
+        "Turkish" => "tr",
+        _ => name
+    };
+
+    private static string GameLanguageNativeName(string name) => name switch
+    {
+        "SimplifiedChinese" => "简体中文",
+        "TraditionalChinese" => "繁體中文",
+        "English" => "English",
+        "Japanese" => "日本語",
+        "Dutch" => "Nederlands",
+        "French" => "Français",
+        "German" => "Deutsch",
+        "Italian" => "Italiano",
+        "Korean" => "한국어",
+        "Polish" => "Polski",
+        "Portuguese" => "Português",
+        "Russian" => "Русский",
+        "Spanish" => "Español",
+        "Swedish" => "Svenska",
+        "Turkish" => "Türkçe",
+        _ => name
+    };
 
     /// <summary>
     /// 直接写游戏时间倍率：游戏内只有三档倍速按钮，这里用运行时值覆盖，
@@ -7072,6 +7350,20 @@ internal sealed class CheatRuntimeBridge
         exception is TargetInvocationException target && target.InnerException != null
             ? target.InnerException
             : exception;
+
+    private sealed class GameLanguageEntry
+    {
+        public GameLanguageEntry(int value, string name, string code)
+        {
+            Value = value;
+            Name = name;
+            Code = code;
+        }
+
+        public int Value { get; }
+        public string Name { get; }
+        public string Code { get; }
+    }
 
     private sealed class GrantAllRelicsJob
     {

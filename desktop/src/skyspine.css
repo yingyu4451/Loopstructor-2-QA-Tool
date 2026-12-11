@@ -302,6 +302,10 @@
 .app-shell[data-skin="skyspine"] .button.launch { min-width: 168px; min-height: 44px; border: 1px solid #8be85b; background: #305b25; color: #efffdd; font-size: 13px; }
 .app-shell[data-skin="skyspine"] .button.launch:hover:not(:disabled) { border-color: #a6f06d; background: #3a6b2c; color: #ffffff; filter: none; }
 .app-shell[data-skin="skyspine"] .button.compact { min-height: 30px; padding: 0 10px; }
+.app-shell[data-skin="skyspine"] .language-chip { min-height: 32px; padding: 0 12px; border: 1px solid var(--theme-line); border-radius: var(--theme-radius-sm); background: var(--theme-surface-deep); color: var(--theme-text); }
+.app-shell[data-skin="skyspine"] .language-chip:hover:not(:disabled) { border-color: var(--theme-line-strong); background: var(--theme-surface-raised); color: #ffffff; }
+.app-shell[data-skin="skyspine"] .language-chip.active { border-color: #8be85b; background: #1d3317; color: #efffdd; }
+.app-shell[data-skin="skyspine"] .language-chip.active:hover:not(:disabled) { border-color: #a6f06d; background: #24401c; color: #ffffff; }
 
 .app-shell[data-skin="skyspine"] .icon-button {
   width: 34px;

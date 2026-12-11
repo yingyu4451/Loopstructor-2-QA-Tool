@@ -27,6 +27,13 @@ export interface SpawnDraft {
   points: SpawnPointDraft[]
 }
 
+export interface GameLanguageOption {
+  value: number
+  name: string
+  code: string
+  displayName: string
+}
+
 export interface ManagerSettings {
   gameRoot: string
   unityProjectRoot?: string

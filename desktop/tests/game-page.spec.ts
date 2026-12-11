@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises } from '@vue/test-utils'
 import { mountWithTooltip } from './helpers/mount'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GamePage from '../src/pages/GamePage.vue'
@@ -49,7 +50,47 @@ describe('game page controls', () => {
     expect(card.get('.plugin-block .action-bar').text()).toContain('安装或修复')
     expect(card.get('.launch-row button').text()).toContain('启动游戏')
     expect(card.get('.launch-row button').attributes('disabled')).toBeDefined()
-    expect(wrapper.findAll('.game-page > section')).toHaveLength(2)
+    expect(wrapper.findAll('.game-page > section')).toHaveLength(3)
+    expect(wrapper.get('.game-language-section').text()).toContain('游戏语言')
+  })
+
+  it('switches the in-game language from the game build page', async () => {
+    const languages = [
+      { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
+      { value: 5, name: 'French', code: 'fr', displayName: 'Français' },
+    ]
+    const cheatCommand = vi.fn(async (command: string) => command === 'cheat.queryGameLanguages'
+      ? { success: true, message: '已读取游戏可用语言。', data: { current: 5, languages } }
+      : { success: true, message: '游戏语言已切换为 简体中文，并写入游戏设置。', data: { current: 0, languages } })
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.76',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage)
+    await flushPromises()
+
+    const section = wrapper.get('.game-language-section')
+    const chips = section.findAll('.language-chip')
+    expect(chips).toHaveLength(2)
+    expect(chips[0].text()).toContain('简体中文')
+    expect(chips[1].text()).toContain('Français')
+    expect(chips[1].attributes('aria-pressed')).toBe('true')
+
+    await chips[0].trigger('click')
+    await flushPromises()
+
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.queryGameLanguages', {})
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.setGameLanguage', { value: 0 })
   })
 
   it('shows the selected Unity project, Bridge ownership, and Editor instances', () => {

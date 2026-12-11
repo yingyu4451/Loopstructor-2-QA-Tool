@@ -383,6 +383,8 @@ public static class CheatCommands
     public const string SetEnabled = "cheat.setEnabled";
     public const string QueryCatalog = "cheat.queryCatalog";
     public const string QueryState = "cheat.queryState";
+    public const string QueryGameLanguages = "cheat.queryGameLanguages";
+    public const string SetGameLanguage = "cheat.setGameLanguage";
     public const string QueryRunEvents = "cheat.queryRunEvents";
     public const string TriggerRunEvent = "cheat.triggerRunEvent";
     public const string GrantVehicle = "cheat.grantVehicle";
@@ -430,6 +432,7 @@ public static class CheatCommands
         SetEnabled,
         QueryCatalog,
         QueryState,
+        QueryGameLanguages,
         QueryRunEvents,
         GrantVehicle,
         GrantVehicleAllLevels,
@@ -470,7 +473,8 @@ public static class CheatCommands
         SetMapSkipEnabled,
         SetHotkeysEnabled,
         SetCatalogPoolMode,
-        SetTimeSpeed
+        SetTimeSpeed,
+        SetGameLanguage
     };
 
     public static IReadOnlyList<string> Mutations { get; } = new[]
@@ -513,6 +517,7 @@ public static class CheatCommands
         SetEnabled,
         QueryCatalog,
         QueryState,
+        QueryGameLanguages,
         QueryRunEvents,
         QueryVehicles,
         QueryEnemies,
