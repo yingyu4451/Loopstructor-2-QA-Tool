@@ -79,7 +79,8 @@ public sealed class GameLauncherTests
 
         try
         {
-            Assert.True(GameLauncher.TryCreateSteamStartInfo(game, session, out System.Diagnostics.ProcessStartInfo startInfo));
+            System.Diagnostics.ProcessStartInfo startInfo = Assert.IsType<System.Diagnostics.ProcessStartInfo>(
+                GameLauncher.TryCreateSteamStartInfo(game, session));
 
             Assert.Equal(steamExe, startInfo.FileName);
             Assert.Equal(
@@ -127,7 +128,98 @@ public sealed class GameLauncherTests
 
         try
         {
-            Assert.False(GameLauncher.TryCreateSteamStartInfo(game, session, out _));
+            Assert.Null(GameLauncher.TryCreateSteamStartInfo(game, session));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// 本地构建包（不在 steamapps 下）必须回退到直接启动所选 exe。
+    /// 0.6.140 的 Steam 启动改造只保留了“是否走 Steam”的布尔值，本地包会拿到空的
+    /// ProcessStartInfo，Process.Start 抛“Cannot start process because a file name has not been provided.”。
+    /// </summary>
+    [Fact]
+    public void CreateLaunchStartInfo_StandaloneBuildStartsTheSelectedExecutable()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LoopstructorStandaloneStart", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        GameInstallValidation game = new()
+        {
+            GameRoot = root,
+            ExecutablePath = Path.Combine(root, "Loopstructor 2_ Skyspine.exe"),
+            SteamAppId = GameInstallValidator.DemoSteamAppId
+        };
+        ActivationSession session = new()
+        {
+            GameRoot = root,
+            TicketPath = string.Empty,
+            IsPersistent = true,
+            ActivationMode = AutoPlayerActivationMode.ResidentPlayer,
+            EnvironmentVariables = new Dictionary<string, string>(),
+            Ticket = new LaunchTicket
+            {
+                ArtifactRoot = Path.Combine(root, "artifacts"),
+                ProfileRoot = Path.Combine(root, "profile")
+            }
+        };
+
+        try
+        {
+            (System.Diagnostics.ProcessStartInfo startInfo, bool viaSteam) =
+                GameLauncher.CreateLaunchStartInfo(game, session);
+
+            Assert.False(viaSteam);
+            Assert.Equal(game.ExecutablePath, startInfo.FileName);
+            Assert.False(startInfo.UseShellExecute);
+            Assert.Equal(root, startInfo.WorkingDirectory);
+            Assert.Equal(new[] { "-logFile", session.LogPath }, startInfo.ArgumentList);
+            Assert.Equal(GameInstallValidator.DemoSteamAppId, startInfo.Environment["SteamAppId"]);
+            Assert.Equal("1", startInfo.Environment[Protocol.DirectLaunchEnvironmentVariable]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CreateLaunchStartInfo_SteamInstallStillUsesSteam()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LoopstructorSteamStart", Guid.NewGuid().ToString("N"));
+        string install = Path.Combine(root, "steamapps", "common", "Loopstructor 2 Demo");
+        Directory.CreateDirectory(install);
+        string steamExe = Path.Combine(root, "steam.exe");
+        File.WriteAllText(steamExe, string.Empty);
+        GameInstallValidation game = new()
+        {
+            GameRoot = install,
+            ExecutablePath = Path.Combine(install, "Loopstructor 2_ Skyspine.exe"),
+            SteamAppId = GameInstallValidator.DemoSteamAppId
+        };
+        ActivationSession session = new()
+        {
+            GameRoot = install,
+            TicketPath = string.Empty,
+            IsPersistent = true,
+            ActivationMode = AutoPlayerActivationMode.ResidentPlayer,
+            EnvironmentVariables = new Dictionary<string, string>(),
+            Ticket = new LaunchTicket
+            {
+                ArtifactRoot = Path.Combine(root, "artifacts"),
+                ProfileRoot = Path.Combine(root, "profile")
+            }
+        };
+
+        try
+        {
+            (System.Diagnostics.ProcessStartInfo startInfo, bool viaSteam) =
+                GameLauncher.CreateLaunchStartInfo(game, session);
+
+            Assert.True(viaSteam);
+            Assert.Equal(steamExe, startInfo.FileName);
         }
         finally
         {

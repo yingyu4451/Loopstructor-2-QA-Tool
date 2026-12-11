@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.142
+./scripts/package.ps1 -Version 0.6.143
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.142-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.142-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.143-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.143-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.142",
+  "version": "0.6.143",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.142-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.143-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.141",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.141-to-0.6.142-win-x64.delta.zip",
+      "fromVersion": "0.6.142",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.142-to-0.6.143-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.142
-git push origin v0.6.142
+git tag v0.6.143
+git push origin v0.6.143
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.142
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.143
+
+- 修复本地构建包（游戏目录不在 `steamapps` 下）无法从 Manager 启动的问题：0.6.140 改用 `steam.exe -applaunch` 拉起 Steam 库内的游戏后，`GameLauncher.Launch` 只保留了“是否走 Steam”的布尔值，非 Steam 目录拿到的是空 `ProcessStartInfo`，`Process.Start` 直接抛 `Cannot start process because a file name has not been provided.`，界面提示「无法启动游戏」。本地构建包、`Game Build` 目录与隔离 QA 启动全部受影响。
+- 启动方式改由 `GameLauncher.CreateLaunchStartInfo` 统一决定：Steam 库内的玩家模式仍走 `steam.exe -applaunch`，其余情况回退到直接启动所选 exe（保留 `-logFile`、`SteamAppId`/`SteamGameId` 与激活环境变量）；`TryCreateSteamStartInfo` 改为返回可空对象，不再用空 out 参数把“不适用”当成“可直接使用”。
+- 新增回归测试：本地构建包必须直接启动所选 exe，Steam 库内仍交给 Steam。实测 1.481 Beta 本地包安装插件后可从 Manager 正常启动并建立控制通道。
+- 测试：.NET 773、desktop vitest 68、node:test 10；Release 构建 0 警告。
 
 ### 0.6.142
 

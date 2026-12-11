@@ -54,7 +54,7 @@ public sealed class GameLauncher
             _configWriter.Write(game.GameRoot, game.AssemblySha256);
             RotatePreviousLog(session.LogPath);
             RotateGameErrorLog(session.LogPath);
-            bool viaSteam = TryCreateSteamStartInfo(game, session, out ProcessStartInfo startInfo);
+            (ProcessStartInfo startInfo, bool viaSteam) = CreateLaunchStartInfo(game, session);
 
             Process? process = Process.Start(startInfo);
             if (process == null)
@@ -129,23 +129,39 @@ public sealed class GameLauncher
     }
 
     /// <summary>
-    /// 玩家模式从 Manager 启动时改由 Steam 拉起所选应用，让 Steam Overlay
-    /// 正常注入；隔离 QA 仍直接启动，以保留环境变量激活与存档隔离。
+    /// 解析本次启动应该用哪条命令行：Steam 库内的玩家模式交给 steam.exe 拉起，
+    /// 本地构建包与隔离 QA 直接启动所选 exe。
+    /// 无论哪条路径都必须给出可用的启动信息——只返回并复用“是否走 Steam”的布尔值
+    /// 曾导致本地包拿到空的 ProcessStartInfo，Process.Start 直接抛
+    /// “Cannot start process because a file name has not been provided.”。
     /// </summary>
-    internal static bool TryCreateSteamStartInfo(
+    internal static (ProcessStartInfo StartInfo, bool ViaSteam) CreateLaunchStartInfo(
         GameInstallValidation game,
-        ActivationSession session,
-        out ProcessStartInfo startInfo)
+        ActivationSession session)
     {
-        startInfo = new ProcessStartInfo();
-        if (!session.IsPersistent) return false;
-        if (!IsUnderSteamCommon(game.GameRoot)) return false;
+        ProcessStartInfo? steamStartInfo = TryCreateSteamStartInfo(game, session);
+        return steamStartInfo == null
+            ? (CreateStartInfo(game, session), false)
+            : (steamStartInfo, true);
+    }
+
+    /// <summary>
+    /// 玩家模式从 Manager 启动时改由 Steam 拉起所选应用，让 Steam Overlay
+    /// 正常注入；隔离 QA 与本地构建包直接启动，以保留环境变量激活与存档隔离。
+    /// 不适用时返回 <see langword="null"/>，由调用方回退到直接启动。
+    /// </summary>
+    internal static ProcessStartInfo? TryCreateSteamStartInfo(
+        GameInstallValidation game,
+        ActivationSession session)
+    {
+        if (!session.IsPersistent) return null;
+        if (!IsUnderSteamCommon(game.GameRoot)) return null;
 
         string appId = ResolveSteamAppId(game);
-        if (appId.Length == 0 || appId.Any(character => !char.IsDigit(character))) return false;
-        if (!TryFindSteamExecutable(game.GameRoot, out string steamExe)) return false;
+        if (appId.Length == 0 || appId.Any(character => !char.IsDigit(character))) return null;
+        if (!TryFindSteamExecutable(game.GameRoot, out string steamExe)) return null;
 
-        startInfo = new ProcessStartInfo(steamExe)
+        ProcessStartInfo startInfo = new(steamExe)
         {
             WorkingDirectory = Path.GetDirectoryName(steamExe) ?? string.Empty,
             UseShellExecute = false
@@ -156,7 +172,7 @@ public sealed class GameLauncher
         startInfo.ArgumentList.Add(session.LogPath);
         startInfo.ArgumentList.Add("-loopstructor-qa-steam-appid");
         startInfo.ArgumentList.Add(appId);
-        return true;
+        return startInfo;
     }
 
     private static bool IsUnderSteamCommon(string gameRoot)
