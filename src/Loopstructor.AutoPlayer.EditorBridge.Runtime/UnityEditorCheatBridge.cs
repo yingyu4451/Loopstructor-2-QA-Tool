@@ -217,6 +217,7 @@ internal sealed class EditorCheatRuntime : IDisposable
                 CheatCommands.SetCatalogPoolMode => m_bridge.SetCatalogPoolMode(arguments.Value<string?>("mode")),
                 CheatCommands.SetTimeSpeed => m_bridge.SetTimeSpeed(arguments),
                 CheatCommands.SetGameLanguage => m_bridge.SetGameLanguage(arguments),
+                CheatCommands.OpenWishPanel => m_bridge.OpenWishPanel(),
                 _ => CheatExecutionResult.Fail("未知的作弊命令：" + command, "UNKNOWN_CHEAT_COMMAND")
             };
             return EditorCheatResponse.From(result);
@@ -231,6 +232,7 @@ internal sealed class EditorCheatRuntime : IDisposable
     public void Tick()
     {
         if (!IsAvailable || !m_enabled) return;
+        m_bridge.TickWishPanelOpen();
         SpawnPointCaptureInputPatch.Dispatch();
         m_bridge.TickGrantAllRelics();
         m_bridge.TickRemoveAllRelics();

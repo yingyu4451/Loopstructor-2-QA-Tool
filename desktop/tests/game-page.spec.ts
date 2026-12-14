@@ -48,8 +48,8 @@ describe('game page controls', () => {
     expect(card.text()).toContain('游戏与插件')
     expect(card.get('.plugin-block').text()).toContain('AutoPlayer 插件')
     expect(card.get('.plugin-block .action-bar').text()).toContain('安装或修复')
-    expect(card.get('.launch-row button').text()).toContain('启动游戏')
-    expect(card.get('.launch-row button').attributes('disabled')).toBeDefined()
+    expect(card.get('.launch-row button.launch').text()).toContain('启动游戏')
+    expect(card.get('.launch-row button.launch').attributes('disabled')).toBeDefined()
     expect(wrapper.findAll('.game-page > section')).toHaveLength(3)
     expect(wrapper.get('.game-language-section').text()).toContain('游戏语言')
   })
@@ -91,6 +91,38 @@ describe('game page controls', () => {
 
     expect(cheatCommand).toHaveBeenCalledWith('cheat.queryGameLanguages', {})
     expect(cheatCommand).toHaveBeenCalledWith('cheat.setGameLanguage', { value: 0 })
+  })
+
+  it('opens the in-game wish panel from the launch row', async () => {
+    const cheatCommand = vi.fn(async () => ({ success: true, message: '正在打开愿望单界面。' }))
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.76',
+      settings: {} as never,
+      plugin: {
+        state: 'enabled', bepInExPresent: true, bepInExCompatible: true,
+        pluginVersion: '0.6.76', detail: '插件已启用',
+      },
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage)
+    await flushPromises()
+    const button = wrapper.get('.wishlist-button')
+
+    expect(button.text()).toContain('打开愿望单')
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.openWishPanel', {})
   })
 
   it('shows the selected Unity project, Bridge ownership, and Editor instances', () => {

@@ -139,7 +139,7 @@ public sealed class ProtocolTests
     [Fact]
     public void CheatCommands_ExposeOnlyNamespacedFixedOperations()
     {
-        Assert.Equal(46, CheatCommands.All.Count);
+        Assert.Equal(47, CheatCommands.All.Count);
         Assert.Equal(31, CheatCommands.Mutations.Count);
         Assert.Equal(11, CheatCommands.AutoPlayObservationCommands.Count);
         Assert.All(CheatCommands.All, command => Assert.StartsWith("cheat.", command, StringComparison.Ordinal));
@@ -164,6 +164,9 @@ public sealed class ProtocolTests
         Assert.Contains(CheatCommands.QueryGameLanguages, CheatCommands.All);
         Assert.False(CheatCommands.IsMutationCommand(CheatCommands.QueryGameLanguages));
         Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.QueryGameLanguages));
+        Assert.Contains(CheatCommands.OpenWishPanel, CheatCommands.All);
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.OpenWishPanel));
+        Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.OpenWishPanel));
         Assert.Contains(CheatCommands.QueryRunEvents, CheatCommands.All);
         Assert.False(CheatCommands.IsMutationCommand(CheatCommands.QueryRunEvents));
         Assert.True(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.QueryRunEvents));

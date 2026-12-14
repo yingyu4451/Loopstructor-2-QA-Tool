@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, FolderOpen, Gamepad2, MonitorCog, Play, Plug, PlugZap, RefreshCw, ShieldCheck, Trash2, Translate } from '../icons'
+import { Check, FolderOpen, Gamepad2, HeartOutline, MonitorCog, Play, Plug, PlugZap, RefreshCw, ShieldCheck, Trash2, Translate } from '../icons'
 import { useAppStore } from '../stores/app'
 import { useUiStore } from '../stores/ui'
 import EmptyState from '../components/EmptyState.vue'
@@ -33,6 +33,12 @@ const gameLanguageStatus = computed<{ label: string; className: string; title: s
   if (gameLanguages.value.length === 0) return { label: '不可用', className: '', title: '当前游戏没有可切换的语言。' }
   return { label: '已同步', className: 'online', title: '当前语言已写入游戏设置。' }
 })
+const wishPanelDisabled = computed(() => !store.connected || store.writeLocked || ui.busy)
+const wishPanelTitle = computed(() => {
+  if (!store.connected) return '连接游戏后才能打开游戏内愿望单界面。'
+  if (store.writeLocked) return '自动游玩运行或暂停期间不能打开愿望单界面。'
+  return '在游戏内打开愿望单界面。'
+})
 let editorRefreshTimer: number | undefined
 
 async function loadGameLanguages() {
@@ -56,6 +62,11 @@ async function chooseGameLanguage(language: GameLanguageOption) {
   } finally {
     gameLanguageBusy.value = false
   }
+}
+
+async function openWishPanel() {
+  if (wishPanelDisabled.value) return
+  await store.openWishPanel()
 }
 
 onMounted(() => {
@@ -119,7 +130,16 @@ onBeforeUnmount(() => {
           <span class="signal-dot" :class="store.snapshot?.connection.trusted ? 'is-online' : 'is-waiting'" />
           <div><strong>{{ store.snapshot?.connection.label || '等待连接' }}</strong><small>{{ store.snapshot?.connection.reason || '游戏运行后会自动建立可信连接' }}</small></div>
         </div>
-        <button class="btn btn-primary button launch" :disabled="pluginState !== 'enabled' || ui.busy" @click="store.launchGame"><Play :size="18" fill="currentColor" />启动游戏</button>
+        <div class="launch-actions">
+          <button
+            class="btn btn-outline button secondary compact wishlist-button"
+            :disabled="wishPanelDisabled"
+            :title="wishPanelTitle"
+            aria-label="打开游戏内愿望单界面"
+            @click="openWishPanel"
+          ><HeartOutline :size="16" />打开愿望单</button>
+          <button class="btn btn-primary button launch" :disabled="pluginState !== 'enabled' || ui.busy" @click="store.launchGame"><Play :size="18" fill="currentColor" />启动游戏</button>
+        </div>
       </div>
     </section>
 

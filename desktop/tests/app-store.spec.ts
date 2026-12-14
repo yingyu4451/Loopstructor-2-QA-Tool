@@ -136,6 +136,35 @@ describe('desktop application store', () => {
     expect(cheatCommand).not.toHaveBeenCalled()
   })
 
+  it('opens the in-game wish panel through the cheat channel', async () => {
+    const cheatCommand = vi.fn(async () => ({
+      success: true,
+      message: '正在打开愿望单界面。',
+      data: { wishPanelOpen: true, pending: true },
+    }))
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+
+    const opened = await store.openWishPanel()
+
+    expect(opened).toBe(true)
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.openWishPanel', {})
+    expect(useUiStore().activeToast?.message ?? '').toContain('愿望单')
+  })
+
+  it('blocks opening the wish panel while an automation session is active', async () => {
+    const cheatCommand = vi.fn()
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot(true))
+
+    const opened = await store.openWishPanel()
+
+    expect(opened).toBe(false)
+    expect(cheatCommand).not.toHaveBeenCalled()
+  })
+
   it('persists route changes through the typed preload API', async () => {
     const saveSettings = vi.fn(async (settings) => settings)
     window.loopstructorDesktop = { saveSettings } as unknown as DesktopApi

@@ -186,6 +186,7 @@ button:disabled, .disabled { color: #6f675d; cursor: not-allowed; }
 .plugin-block-head strong { color: #efd18d; font: 600 13px/1.2 Bahnschrift, sans-serif; }
 .launch-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid #4b3724; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .launch-row.ready { border-top-color: #4e8132; }
+.launch-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .launch-status { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .launch-status > div { display: flex; flex-direction: column; min-width: 0; }
 .launch-row strong { font-size: 13px; color: #e7d8c3; }

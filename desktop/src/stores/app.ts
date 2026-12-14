@@ -13,7 +13,7 @@ const mutationCommands = new Set([
   'cheat.modifyVehicle', 'cheat.setVehicleEnchantment', 'cheat.modifyEnemy', 'cheat.grantRelic',
   'cheat.grantAllRelics', 'cheat.removeRelic', 'cheat.removeAllRelics', 'cheat.spawnEnemy',
   'cheat.setMapSkipEnabled', 'cheat.setSpawnPointCapture', 'cheat.removeSpawnPoint', 'cheat.clearSpawnPoints',
-  'cheat.setCatalogPoolMode', 'cheat.setGameLanguage',
+  'cheat.setCatalogPoolMode', 'cheat.setGameLanguage', 'cheat.openWishPanel',
 ])
 const cheatRoutes = new Set<RouteKey>(['vehicles', 'items', 'relics', 'battle', 'events', 'objects', 'spawn'])
 const routeKeys: readonly RouteKey[] = ['game', 'saves', 'autoplay', 'vehicles', 'items', 'relics', 'battle', 'events', 'objects', 'spawn', 'flowtest', 'diagnostics', 'settings']
@@ -524,6 +524,10 @@ export const useAppStore = defineStore('app', {
       if (Array.isArray(response.data?.languages)) this.applyGameLanguageData(response.data)
       this.gameLanguage = Number.isFinite(Number(response.data?.current)) ? Number(response.data?.current) : value
       return true
+    },
+    async openWishPanel() {
+      const response = await this.command('cheat.openWishPanel', {})
+      return response?.success === true
     },
     async refreshAutomationSetup() {
       const response = await useUiStore().run(() => window.loopstructorDesktop.queryAutomationSetup())

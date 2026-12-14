@@ -385,6 +385,7 @@ public static class CheatCommands
     public const string QueryState = "cheat.queryState";
     public const string QueryGameLanguages = "cheat.queryGameLanguages";
     public const string SetGameLanguage = "cheat.setGameLanguage";
+    public const string OpenWishPanel = "cheat.openWishPanel";
     public const string QueryRunEvents = "cheat.queryRunEvents";
     public const string TriggerRunEvent = "cheat.triggerRunEvent";
     public const string GrantVehicle = "cheat.grantVehicle";
@@ -474,7 +475,8 @@ public static class CheatCommands
         SetHotkeysEnabled,
         SetCatalogPoolMode,
         SetTimeSpeed,
-        SetGameLanguage
+        SetGameLanguage,
+        OpenWishPanel
     };
 
     public static IReadOnlyList<string> Mutations { get; } = new[]

@@ -58,6 +58,7 @@ import scriptTextIcon from '@iconify-icons/mdi/script-text-outline'
 import listChecksIcon from '@iconify-icons/mdi/format-list-checks'
 import routeIcon from '@iconify-icons/mdi/routes'
 import translateIcon from '@iconify-icons/mdi/translate'
+import heartOutlineIcon from '@iconify-icons/mdi/heart-outline'
 
 function iconComponent(name: string, icon: IconifyIcon) {
   return defineComponent({
@@ -130,3 +131,4 @@ export const ScriptText = iconComponent('ScriptTextIcon', scriptTextIcon)
 export const ListChecks = iconComponent('ListChecksIcon', listChecksIcon)
 export const RouteIcon = iconComponent('RouteIcon', routeIcon)
 export const Translate = iconComponent('TranslateIcon', translateIcon)
+export const HeartOutline = iconComponent('HeartOutlineIcon', heartOutlineIcon)

@@ -370,6 +370,8 @@ internal sealed class CheatRuntimeBridge
     private Type? _guiSettingSaveHandlerType;
     private Type? _localizationTextCfgType;
     private Type? _languageType;
+    private Type? _wishPanelType;
+    private Type? _uiManagerType;
     private Type? _updateVehicleStateEventHandlerType;
     private Type? _buffAcceptorType;
     private Type? _buffManagerType;
@@ -378,6 +380,9 @@ internal sealed class CheatRuntimeBridge
     private Type? _buffFlagType;
     private Type? _buffDisplayDataType;
     private MethodInfo? _getBuffsMethod;
+    private bool _wishPanelOpenPending;
+    private bool _wishPanelSelfAttempted;
+    private DateTime _wishPanelOpenDeadlineUtc;
 
     public bool IsAvailable { get; private set; }
     public bool EnemyIdsVisible { get; set; }
@@ -507,6 +512,8 @@ internal sealed class CheatRuntimeBridge
         _guiSettingSaveHandlerType = FindType("MetroTD.SaveHandler.GuiSettingSaveHandler");
         _localizationTextCfgType = FindType("MetroTD.UISystem.SO_LocalizationTextCfg");
         _languageType = FindType("MetroTD.Localization.Language");
+        _wishPanelType = FindType("MetroTD.UISystem.WishPanel");
+        _uiManagerType = FindType("ActFramework_ByHZR.UI.UIManager");
         _updateVehicleStateEventHandlerType = Require("MetroTD.LineSystem.UpdateVehicleStateEventHandler");
         _buffAcceptorType = Require("MetroTD.BuffSystem.IBuffAcceptor");
         _buffManagerType = Require("ActFramework_ByHZR.StatusEffect.BuffManagerOnAgentMono");
@@ -812,6 +819,174 @@ internal sealed class CheatRuntimeBridge
         "Turkish" => "Türkçe",
         _ => name
     };
+
+    /// <summary>在游戏内打开结算前的愿望单界面；关闭按钮不触发结算。</summary>
+    public CheatExecutionResult OpenWishPanel()
+    {
+        EnsureAvailable();
+        if (_wishPanelType == null || _uiManagerType == null)
+        {
+            return CheatExecutionResult.Fail("当前游戏版本没有愿望单界面。", "WISH_PANEL_UNAVAILABLE");
+        }
+
+        try
+        {
+            object? existing = TryGetSingleton(_wishPanelType);
+            if (existing != null && IsWishPanelOpen(existing))
+            {
+                BindWishPanelCloseAction(existing);
+                ClearWishPanelOpenPending();
+                return CheatExecutionResult.Changed(
+                    "愿望单界面已经打开。",
+                    new JObject { ["wishPanelOpen"] = true });
+            }
+
+            if (existing != null)
+            {
+                BindWishPanelCloseAction(existing);
+                if (TryOpenWishPanelSelf(existing) && IsWishPanelOpen(existing))
+                {
+                    ClearWishPanelOpenPending();
+                    return CheatExecutionResult.Changed(
+                        "已在游戏内打开愿望单界面。",
+                        new JObject { ["wishPanelOpen"] = true });
+                }
+            }
+
+            if (!TryOpenWishPanelViaManager())
+            {
+                return CheatExecutionResult.Fail(
+                    "当前游戏没有可用的愿望单界面。",
+                    "WISH_PANEL_UNAVAILABLE");
+            }
+
+            object? opened = TryGetSingleton(_wishPanelType);
+            if (opened != null && IsWishPanelOpen(opened))
+            {
+                BindWishPanelCloseAction(opened);
+                ClearWishPanelOpenPending();
+                return CheatExecutionResult.Changed(
+                    "已在游戏内打开愿望单界面。",
+                    new JObject { ["wishPanelOpen"] = true });
+            }
+
+            _wishPanelOpenPending = true;
+            _wishPanelSelfAttempted = false;
+            _wishPanelOpenDeadlineUtc = DateTime.UtcNow.AddSeconds(3);
+            return CheatExecutionResult.Changed(
+                "正在打开愿望单界面。",
+                new JObject { ["wishPanelOpen"] = true, ["pending"] = true });
+        }
+        catch (Exception exception)
+        {
+            ClearWishPanelOpenPending();
+            return CheatExecutionResult.Fail(
+                "打开愿望单界面失败：" + Unwrap(exception).Message,
+                "WISH_PANEL_OPEN_FAILED");
+        }
+    }
+
+    /// <summary>等待 UIManager 异步创建愿望单面板，再补绑关闭按钮的结算回调。</summary>
+    public void TickWishPanelOpen()
+    {
+        if (!_wishPanelOpenPending) return;
+        if (_wishPanelType == null)
+        {
+            ClearWishPanelOpenPending();
+            return;
+        }
+
+        try
+        {
+            object? panel = TryGetSingleton(_wishPanelType);
+            if (panel != null)
+            {
+                if (IsWishPanelOpen(panel))
+                {
+                    BindWishPanelCloseAction(panel);
+                    ClearWishPanelOpenPending();
+                    return;
+                }
+
+                BindWishPanelCloseAction(panel);
+                if (!_wishPanelSelfAttempted)
+                {
+                    _wishPanelSelfAttempted = true;
+                    TryOpenWishPanelSelf(panel);
+                }
+
+                if (IsWishPanelOpen(panel))
+                {
+                    ClearWishPanelOpenPending();
+                    return;
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            ClearWishPanelOpenPending();
+            _warningLogger?.Invoke("愿望单界面打开失败：" + Unwrap(exception).Message);
+            return;
+        }
+
+        if (DateTime.UtcNow >= _wishPanelOpenDeadlineUtc)
+        {
+            ClearWishPanelOpenPending();
+            _warningLogger?.Invoke("愿望单界面未在预期时间内打开，请进入主界面或对局后重试。");
+        }
+    }
+
+    private void ClearWishPanelOpenPending()
+    {
+        _wishPanelOpenPending = false;
+        _wishPanelSelfAttempted = false;
+        _wishPanelOpenDeadlineUtc = default;
+    }
+
+    private bool TryOpenWishPanelViaManager()
+    {
+        object? manager = GetStaticMember(_uiManagerType!, "Current");
+        if (manager == null) return false;
+
+        MethodInfo? openUi = _uiManagerType!
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(method =>
+                string.Equals(method.Name, "OpenUI", StringComparison.Ordinal)
+                && method.GetParameters().Length == 2
+                && method.GetParameters()[0].ParameterType == typeof(string));
+        if (openUi == null) return false;
+
+        openUi.Invoke(manager, new object?[] { "WishPanel", null });
+        return true;
+    }
+
+    private bool TryOpenWishPanelSelf(object panel)
+    {
+        MethodInfo? openSelf = _wishPanelType?.GetMethod(
+            "OpenSelf",
+            BindingFlags.Public | BindingFlags.Instance);
+        if (openSelf == null) return false;
+        openSelf.Invoke(panel, null);
+        return true;
+    }
+
+    private bool IsWishPanelOpen(object panel)
+    {
+        MethodInfo? isOpen = _wishPanelType?.GetMethod(
+            "IsOpen",
+            BindingFlags.Public | BindingFlags.Instance);
+        return isOpen?.Invoke(panel, null) is true;
+    }
+
+    private void BindWishPanelCloseAction(object panel)
+    {
+        FieldInfo? field = _wishPanelType?.GetField(
+            "m_continueToSettlement",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        if (field == null || field.GetValue(panel) is Action) return;
+        // 工具单独打开时没有真实结算；给关闭按钮一个空回调，避免点击后卡在面板上。
+        field.SetValue(panel, new Action(() => { }));
+    }
 
     /// <summary>
     /// 直接写游戏时间倍率：游戏内只有三档倍速按钮，这里用运行时值覆盖，
