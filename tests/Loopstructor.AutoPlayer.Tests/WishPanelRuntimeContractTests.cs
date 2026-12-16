@@ -14,12 +14,18 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
     {
         FakeWishPanel.Instance = null;
         FakeUiManager.Current = null;
+        FakeSettlementUI.Instance = null;
+        FakeRunModeRuntime.Instance = null;
+        FakeRunModeRuntime.Active = false;
     }
 
     public void Dispose()
     {
         FakeWishPanel.Instance = null;
         FakeUiManager.Current = null;
+        FakeSettlementUI.Instance = null;
+        FakeRunModeRuntime.Instance = null;
+        FakeRunModeRuntime.Active = false;
     }
 
     [Fact]
@@ -73,7 +79,61 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
         Assert.NotNull(panel.ContinueAction);
     }
 
-    private static (object Bridge, Type Type) CreateBridge()
+    [Theory]
+    [InlineData("win", true)]
+    [InlineData("lose", false)]
+    public void OpenWishPanel_WithOutcome_ContinuesToMatchingSettlementPreview(string outcome, bool isWin)
+    {
+        (object bridge, Type bridgeType) = CreateBridge(typeof(FakeSettlementUI));
+        FakeWishPanel panel = new();
+        FakeWishPanel.Instance = panel;
+        FakeSettlementUI settlement = new();
+        FakeSettlementUI.Instance = settlement;
+
+        object result = InvokeOpen(bridge, bridgeType, new JObject { ["outcome"] = outcome });
+
+        Assert.True(Success(result));
+        Assert.NotNull(panel.ContinueAction);
+        panel.ContinueAction!();
+        Assert.Equal(isWin ? 1 : 0, settlement.WinCalls);
+        Assert.Equal(isWin ? 0 : 1, settlement.LoseCalls);
+        Assert.Equal(0, settlement.FlowCalls);
+    }
+
+    [Fact]
+    public void OpenWishPanel_PendingFlowSettlement_UsesFlowSettlementEntry()
+    {
+        (object bridge, Type bridgeType) = CreateBridge(typeof(FakeSettlementUI), typeof(FakeRunModeRuntime));
+        FakeWishPanel panel = new();
+        FakeWishPanel.Instance = panel;
+        FakeSettlementUI settlement = new();
+        FakeSettlementUI.Instance = settlement;
+        FakeRunModeRuntime.Active = true;
+        FakeRunModeRuntime.Instance = new FakeRunModeRuntime { AwaitingSettlementReturn = true };
+
+        object result = InvokeOpen(bridge, bridgeType, new JObject { ["outcome"] = "lose" });
+
+        Assert.True(Success(result));
+        panel.ContinueAction!();
+        Assert.Equal(1, settlement.FlowCalls);
+        Assert.False(settlement.LastFlowWin);
+        Assert.Equal(0, settlement.WinCalls);
+        Assert.Equal(0, settlement.LoseCalls);
+    }
+
+    [Fact]
+    public void OpenWishPanel_RejectsUnknownOutcome()
+    {
+        (object bridge, Type bridgeType) = CreateBridge();
+
+        object result = InvokeOpen(bridge, bridgeType, new JObject { ["outcome"] = "draw" });
+
+        Assert.False(Success(result));
+        Assert.Equal("INVALID_WISHLIST_OUTCOME", result.GetType().GetProperty("ErrorCode")!.GetValue(result));
+        Assert.Equal(0, FakeUiManager.Current?.OpenUiCalls ?? 0);
+    }
+
+    private static (object Bridge, Type Type) CreateBridge(Type? settlementType = null, Type? runModeRuntimeType = null)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Loopstructor.AutoPlayer.Plugin.dll");
         System.Reflection.Assembly assembly = System.Reflection.Assembly.LoadFrom(path);
@@ -85,12 +145,16 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
             .SetValue(bridge, typeof(FakeWishPanel));
         bridgeType.GetField("_uiManagerType", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .SetValue(bridge, typeof(FakeUiManager));
+        bridgeType.GetField("_settlementUiType", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(bridge, settlementType);
+        bridgeType.GetField("_runModeRuntimeType", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(bridge, runModeRuntimeType);
         return (bridge, bridgeType);
     }
 
-    private static object InvokeOpen(object bridge, Type bridgeType) =>
+    private static object InvokeOpen(object bridge, Type bridgeType, JObject? arguments = null) =>
         bridgeType.GetMethod("OpenWishPanel", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)!
-            .Invoke(bridge, null)!;
+            .Invoke(bridge, new object?[] { arguments ?? new JObject() })!;
 
     private static bool Success(object result) =>
         (bool)result.GetType().GetProperty("Success")!.GetValue(result)!;
@@ -135,5 +199,30 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
             OpenUiCalls++;
             LastKey = key;
         }
+    }
+
+    private sealed class FakeSettlementUI
+    {
+        public static FakeSettlementUI? Instance { get; set; }
+        public int WinCalls { get; private set; }
+        public int LoseCalls { get; private set; }
+        public int FlowCalls { get; private set; }
+        public bool LastFlowWin { get; private set; }
+
+        public void SettlementWin() => WinCalls++;
+        public void SettlementLose() => LoseCalls++;
+
+        public void ShowFlowSettlement(bool isWin)
+        {
+            FlowCalls++;
+            LastFlowWin = isWin;
+        }
+    }
+
+    private sealed class FakeRunModeRuntime
+    {
+        public static bool Active { get; set; }
+        public static FakeRunModeRuntime? Instance { get; set; }
+        public bool AwaitingSettlementReturn { get; set; }
     }
 }

@@ -45,13 +45,13 @@ Loopstructor-2-QA-Tool.exe (Launcher)
 ./scripts/bootstrap.ps1
 ./scripts/build.ps1 -Configuration Release
 ./scripts/test.ps1 -Configuration Release -NoRestore -NoBuild
-./scripts/package.ps1 -Version 0.6.146
+./scripts/package.ps1 -Version 0.6.147
 ```
 
 - `build.ps1` 构建解决方案与 `desktop`，输出在各项目 `bin`/`dist` 目录。
 - `test.ps1` 依次运行：解决方案测试（TRX 输出到 `artifacts\TestResults`）、`Verification` 控制台校验、`pnpm typecheck`、`pnpm lint`、`pnpm test`。
 - `desktop` 的 Playwright E2E 由 `pnpm test:e2e` 单独运行（CI 会执行；本地需要可交互的桌面会话）。
-- `package.ps1` 需要 Node/pnpm 与 7-Zip，输出到 `artifacts\release\`：`Loopstructor-2-QA-Tool-0.6.146-win-x64.zip`、对应的 `.sha256` 和 `autoplayer-update-manifest.json`。`-SkipBuild` 可复用已有构建产物。
+- `package.ps1` 需要 Node/pnpm 与 7-Zip，输出到 `artifacts\release\`：`Loopstructor-2-QA-Tool-0.6.147-win-x64.zip`、对应的 `.sha256` 和 `autoplayer-update-manifest.json`。`-SkipBuild` 可复用已有构建产物。
 - 加 `-SkipBuild` 前必须先完成一次对应版本号的 Release 构建，否则包内二进制版本校验会失败。
 - 内循环提速：只改桌面端用 `build.ps1 -SkipPnpmInstall -SkipDotnetBuild` + `test.ps1 -NoRestore -NoBuild -SkipDotnet`（约 17 秒）；只改 C# 用 `-SkipDesktopBuild` / `-SkipDesktop`，可用 `-DotnetFilter` 定向测试。实测耗时与发布流水线开销见 [docs/release.md](docs/release.md)。
 
@@ -113,7 +113,7 @@ Loopstructor-2-QA-Tool\
 - 自动游玩运行期间只允许只读观察类作弊命令，写入类命令被拒绝。
 - 写入类命令会在当前 QA profile 写入作弊标记；之后该 profile 的运行结果统一记为 `cheat-modified`，便于区分被改动过的证据。例外：游戏语言切换只写游戏设置、愿望单面板只改显示，均不写作弊标记。
 - 游戏语言：在「游戏与插件」页选择游戏已启用的语言，点击后立即切换并写入游戏设置；Player 与 Unity Editor Play Mode 都可用。自动游玩运行或暂停期间禁止切换；切换失败时保留原语言并提示原因。
-- 愿望单：在「游戏与插件」页连接游戏后点「打开愿望单」，直接打开结算前的游戏内 WishPanel；面板里的 WISHLIST NOW 仍走 Steam Overlay/浏览器回退，Close 只关闭面板、不继续结算。自动游玩运行或暂停期间禁止打开。
+- 愿望单：在「游戏与插件」页连接游戏后，先选「仅打开 / 胜利 / 失败」分支再点「打开愿望单」。仅打开时关闭按钮只收起面板；胜利/失败分支会在关闭面板后展示对应结算预览——流程对局进行中时预览的返回按钮只关闭预览、不改动当前对局，真实流程结算待确认时直接进入流程结算。面板里的 WISHLIST NOW 仍走 Steam Overlay/浏览器回退。自动游玩运行或暂停期间禁止打开。
 - 作弊会话依赖 Host 心跳；连接中断或心跳丢失时插件关闭作弊状态。
 - 游戏内快捷键：在「战斗」页开启后，不用切回工具，在游戏窗口内按 `F` 清除场上所有怪物、`F1` 结束当前波次（与游戏开发者模式同名按键一致）；快捷键只在作弊模式已启用且自动游玩未运行时生效，触发记录同样写入作弊审计。
 - 奖励箱选关：在「战斗」页打开「不领奖励也能选关开战」后，每关的未领取奖励箱都不再阻止选关和开战；设置会持久保存，连接游戏后自动恢复。该操作不领取、不清空奖励箱，待展示的战斗事件仍按原逻辑拦截；流程引导的第二波保留原奖励门禁，避免未选关时触发游戏的第二波数据异常。
@@ -203,4 +203,4 @@ Plugin 端日志由 Host 合并显示；游戏处于非 Development Build 时不
 
 ## 版本
 
-当前版本 0.6.146。版本记录见 [docs/release.md](docs/release.md#版本记录)，发布流程与检查表见同一文档。
+当前版本 0.6.147。版本记录见 [docs/release.md](docs/release.md#版本记录)，发布流程与检查表见同一文档。

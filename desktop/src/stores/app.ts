@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { cloneSettings } from '../settings-clone'
-import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry } from '../types'
+import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry, WishPanelOutcome } from '../types'
 import { useUiStore } from './ui'
 
 const persistentCheatOrder: PersistentCheatOption[] = ['baseGodMode', 'mapSkipEnabled', 'enemyIdsVisible', 'enemyBuffsVisible']
@@ -525,8 +525,8 @@ export const useAppStore = defineStore('app', {
       this.gameLanguage = Number.isFinite(Number(response.data?.current)) ? Number(response.data?.current) : value
       return true
     },
-    async openWishPanel() {
-      const response = await this.command('cheat.openWishPanel', {})
+    async openWishPanel(outcome: WishPanelOutcome = 'none') {
+      const response = await this.command('cheat.openWishPanel', outcome === 'none' ? {} : { outcome })
       return response?.success === true
     },
     async refreshAutomationSetup() {

@@ -258,7 +258,7 @@ internal sealed class CheatController : IDisposable
             "cheat.clearspawnpoints" => _runtime.ClearSpawnPoints(),
             "cheat.setmapskipenabled" => SetMapSkipEnabled(arguments),
             "cheat.setgamelanguage" => _runtime.SetGameLanguage(arguments),
-            "cheat.openwishpanel" => _runtime.OpenWishPanel(),
+            "cheat.openwishpanel" => _runtime.OpenWishPanel(arguments),
             _ => CheatExecutionResult.Fail("未知的作弊命令：" + command, "UNKNOWN_CHEAT_COMMAND")
         };
     }

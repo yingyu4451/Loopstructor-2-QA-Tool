@@ -371,6 +371,8 @@ internal sealed class CheatRuntimeBridge
     private Type? _localizationTextCfgType;
     private Type? _languageType;
     private Type? _wishPanelType;
+    private Type? _settlementUiType;
+    private Type? _runModeRuntimeType;
     private Type? _uiManagerType;
     private Type? _updateVehicleStateEventHandlerType;
     private Type? _buffAcceptorType;
@@ -380,6 +382,8 @@ internal sealed class CheatRuntimeBridge
     private Type? _buffFlagType;
     private Type? _buffDisplayDataType;
     private MethodInfo? _getBuffsMethod;
+    private string _wishPanelOutcome = CheatWishPanelOutcomes.None;
+    private Action? _wishPanelToolContinueAction;
     private bool _wishPanelOpenPending;
     private bool _wishPanelSelfAttempted;
     private DateTime _wishPanelOpenDeadlineUtc;
@@ -513,6 +517,8 @@ internal sealed class CheatRuntimeBridge
         _localizationTextCfgType = FindType("MetroTD.UISystem.SO_LocalizationTextCfg");
         _languageType = FindType("MetroTD.Localization.Language");
         _wishPanelType = FindType("MetroTD.UISystem.WishPanel");
+        _settlementUiType = FindType("MetroTD.UISystem.SettlementUI");
+        _runModeRuntimeType = FindType("MetroTD.GameModeSystem.Whitebox.RunModeRuntime");
         _uiManagerType = FindType("ActFramework_ByHZR.UI.UIManager");
         _updateVehicleStateEventHandlerType = Require("MetroTD.LineSystem.UpdateVehicleStateEventHandler");
         _buffAcceptorType = Require("MetroTD.BuffSystem.IBuffAcceptor");
@@ -820,15 +826,31 @@ internal sealed class CheatRuntimeBridge
         _ => name
     };
 
-    /// <summary>在游戏内打开结算前的愿望单界面；关闭按钮不触发结算。</summary>
-    public CheatExecutionResult OpenWishPanel()
+    /// <summary>在游戏内打开结算前的愿望单界面；可选择关闭后继续展示胜利或失败结算预览。</summary>
+    public CheatExecutionResult OpenWishPanel(JObject? arguments)
     {
         EnsureAvailable();
+        string? requested = arguments?.Type == JTokenType.Object
+            ? arguments.Value<string?>("outcome")
+            : null;
+        if (!CheatWishPanelOutcomes.TryNormalize(requested, out string outcome))
+        {
+            return CheatExecutionResult.Fail(
+                "无法识别的愿望单结算分支：" + (requested ?? string.Empty) + "。可选 win / lose，或省略 outcome 仅打开界面。",
+                "INVALID_WISHLIST_OUTCOME");
+        }
         if (_wishPanelType == null || _uiManagerType == null)
         {
             return CheatExecutionResult.Fail("当前游戏版本没有愿望单界面。", "WISH_PANEL_UNAVAILABLE");
         }
+        if (outcome.Length > 0 && _settlementUiType == null)
+        {
+            return CheatExecutionResult.Fail(
+                "当前游戏版本没有结算界面，只能仅打开愿望单。",
+                "WISH_SETTLEMENT_UNAVAILABLE");
+        }
 
+        _wishPanelOutcome = outcome;
         try
         {
             object? existing = TryGetSingleton(_wishPanelType);
@@ -837,8 +859,8 @@ internal sealed class CheatRuntimeBridge
                 BindWishPanelCloseAction(existing);
                 ClearWishPanelOpenPending();
                 return CheatExecutionResult.Changed(
-                    "愿望单界面已经打开。",
-                    new JObject { ["wishPanelOpen"] = true });
+                    WishPanelOpenedMessage(outcome, alreadyOpen: true),
+                    new JObject { ["wishPanelOpen"] = true, ["outcome"] = outcome });
             }
 
             if (existing != null)
@@ -848,8 +870,8 @@ internal sealed class CheatRuntimeBridge
                 {
                     ClearWishPanelOpenPending();
                     return CheatExecutionResult.Changed(
-                        "已在游戏内打开愿望单界面。",
-                        new JObject { ["wishPanelOpen"] = true });
+                        WishPanelOpenedMessage(outcome, alreadyOpen: false),
+                        new JObject { ["wishPanelOpen"] = true, ["outcome"] = outcome });
                 }
             }
 
@@ -866,8 +888,8 @@ internal sealed class CheatRuntimeBridge
                 BindWishPanelCloseAction(opened);
                 ClearWishPanelOpenPending();
                 return CheatExecutionResult.Changed(
-                    "已在游戏内打开愿望单界面。",
-                    new JObject { ["wishPanelOpen"] = true });
+                    WishPanelOpenedMessage(outcome, alreadyOpen: false),
+                    new JObject { ["wishPanelOpen"] = true, ["outcome"] = outcome });
             }
 
             _wishPanelOpenPending = true;
@@ -875,15 +897,24 @@ internal sealed class CheatRuntimeBridge
             _wishPanelOpenDeadlineUtc = DateTime.UtcNow.AddSeconds(3);
             return CheatExecutionResult.Changed(
                 "正在打开愿望单界面。",
-                new JObject { ["wishPanelOpen"] = true, ["pending"] = true });
+                new JObject { ["wishPanelOpen"] = true, ["outcome"] = outcome, ["pending"] = true });
         }
         catch (Exception exception)
         {
+            _wishPanelOutcome = CheatWishPanelOutcomes.None;
             ClearWishPanelOpenPending();
             return CheatExecutionResult.Fail(
                 "打开愿望单界面失败：" + Unwrap(exception).Message,
                 "WISH_PANEL_OPEN_FAILED");
         }
+    }
+
+    private static string WishPanelOpenedMessage(string outcome, bool alreadyOpen)
+    {
+        if (outcome.Length == 0)
+            return alreadyOpen ? "愿望单界面已经打开。" : "已在游戏内打开愿望单界面。";
+        string branch = string.Equals(outcome, CheatWishPanelOutcomes.Win, StringComparison.Ordinal) ? "胜利" : "失败";
+        return (alreadyOpen ? "愿望单界面已经打开" : "已在游戏内打开愿望单界面") + "，关闭后预览" + branch + "结算。";
     }
 
     /// <summary>等待 UIManager 异步创建愿望单面板，再补绑关闭按钮的结算回调。</summary>
@@ -892,6 +923,7 @@ internal sealed class CheatRuntimeBridge
         if (!_wishPanelOpenPending) return;
         if (_wishPanelType == null)
         {
+            _wishPanelOutcome = CheatWishPanelOutcomes.None;
             ClearWishPanelOpenPending();
             return;
         }
@@ -924,6 +956,7 @@ internal sealed class CheatRuntimeBridge
         }
         catch (Exception exception)
         {
+            _wishPanelOutcome = CheatWishPanelOutcomes.None;
             ClearWishPanelOpenPending();
             _warningLogger?.Invoke("愿望单界面打开失败：" + Unwrap(exception).Message);
             return;
@@ -931,6 +964,7 @@ internal sealed class CheatRuntimeBridge
 
         if (DateTime.UtcNow >= _wishPanelOpenDeadlineUtc)
         {
+            _wishPanelOutcome = CheatWishPanelOutcomes.None;
             ClearWishPanelOpenPending();
             _warningLogger?.Invoke("愿望单界面未在预期时间内打开，请进入主界面或对局后重试。");
         }
@@ -983,9 +1017,129 @@ internal sealed class CheatRuntimeBridge
         FieldInfo? field = _wishPanelType?.GetField(
             "m_continueToSettlement",
             BindingFlags.NonPublic | BindingFlags.Instance);
-        if (field == null || field.GetValue(panel) is Action) return;
-        // 工具单独打开时没有真实结算；给关闭按钮一个空回调，避免点击后卡在面板上。
-        field.SetValue(panel, new Action(() => { }));
+        if (field == null) return;
+        object? current = field.GetValue(panel);
+        if (current is Action existing && !ReferenceEquals(existing, _wishPanelToolContinueAction)) return;
+        // 工具单独打开时默认只收起面板；选了胜利/失败分支才继续展示对应结算。
+        _wishPanelToolContinueAction ??= ContinueWishPanelAfterClose;
+        field.SetValue(panel, _wishPanelToolContinueAction);
+    }
+
+    /// <summary>愿望单关闭后按选择的胜负分支进入结算；流程对局进行中只做可关闭的结算预览。</summary>
+    private void ContinueWishPanelAfterClose()
+    {
+        string outcome = _wishPanelOutcome;
+        if (outcome.Length == 0 || _settlementUiType == null) return;
+        try
+        {
+            object? settlement = TryGetSingleton(_settlementUiType);
+            if (settlement == null)
+            {
+                _warningLogger?.Invoke("愿望单分支未继续：结算界面尚未初始化。");
+                return;
+            }
+
+            bool isWin = string.Equals(outcome, CheatWishPanelOutcomes.Win, StringComparison.Ordinal);
+            bool flowActive = TryReadFlowSettlementState(out bool awaitingSettlement);
+            if (flowActive && awaitingSettlement)
+            {
+                MethodInfo? flowSettlement = _settlementUiType.GetMethod(
+                    "ShowFlowSettlement",
+                    BindingFlags.Public | BindingFlags.Instance,
+                    null,
+                    new[] { typeof(bool) },
+                    null);
+                if (flowSettlement == null)
+                {
+                    _warningLogger?.Invoke("愿望单分支未继续：当前游戏缺少流程结算入口。");
+                    return;
+                }
+                flowSettlement.Invoke(settlement, new object[] { isWin });
+                return;
+            }
+
+            MethodInfo? preview = _settlementUiType.GetMethod(
+                isWin ? "SettlementWin" : "SettlementLose",
+                BindingFlags.Public | BindingFlags.Instance,
+                null,
+                Type.EmptyTypes,
+                null);
+            if (preview == null)
+            {
+                _warningLogger?.Invoke("愿望单分支未继续：当前游戏缺少结算预览入口。");
+                return;
+            }
+            preview.Invoke(settlement, null);
+            if (flowActive) HookSettlementPreviewReturn(settlement);
+        }
+        catch (Exception exception)
+        {
+            _warningLogger?.Invoke("愿望单分支继续失败：" + Unwrap(exception).Message);
+        }
+    }
+
+    /// <summary>读取新版流程是否仍在进行；流程结算已提交时还要判断是否等待结算页确认。</summary>
+    private bool TryReadFlowSettlementState(out bool awaitingSettlement)
+    {
+        awaitingSettlement = false;
+        if (_runModeRuntimeType == null) return false;
+        try
+        {
+            PropertyInfo? activeProperty = _runModeRuntimeType.GetProperty(
+                "Active",
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            if (activeProperty?.GetValue(null) is not bool active || !active) return false;
+            object? runtime = TryGetSingleton(_runModeRuntimeType);
+            if (runtime == null) return true;
+            PropertyInfo? awaitingProperty = _runModeRuntimeType.GetProperty(
+                "AwaitingSettlementReturn",
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+            awaitingSettlement = awaitingProperty?.GetValue(runtime) is true;
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>流程对局中的结算预览不可走真实返回流程，点击返回时只关闭预览面板。</summary>
+    private void HookSettlementPreviewReturn(object settlement)
+    {
+        try
+        {
+            FieldInfo? field = _settlementUiType?.GetField(
+                "m_returnButton",
+                BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+            object? button = field?.GetValue(settlement);
+            if (button == null) return;
+            PropertyInfo? eventProperty = button.GetType().GetProperty(
+                "OnMouseLeftDown",
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+            if (eventProperty?.GetValue(button) is not UnityEngine.Events.UnityEvent unityEvent) return;
+            UnityEngine.Events.UnityAction close = null!;
+            close = () =>
+            {
+                try { unityEvent.RemoveListener(close); }
+                catch (Exception) { }
+                try
+                {
+                    MethodInfo? closeSelf = _settlementUiType?.GetMethod(
+                        "CloseSelf",
+                        BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+                    closeSelf?.Invoke(settlement, null);
+                }
+                catch (Exception exception)
+                {
+                    _warningLogger?.Invoke("关闭愿望单分支的结算预览失败：" + Unwrap(exception).Message);
+                }
+            };
+            unityEvent.AddListener(close);
+        }
+        catch (Exception exception)
+        {
+            _warningLogger?.Invoke("绑定结算预览返回按钮失败：" + Unwrap(exception).Message);
+        }
     }
 
     /// <summary>

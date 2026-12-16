@@ -153,6 +153,23 @@ describe('desktop application store', () => {
     expect(useUiStore().activeToast?.message ?? '').toContain('愿望单')
   })
 
+  it('passes the selected win or lose branch when opening the wish panel', async () => {
+    const cheatCommand = vi.fn(async () => ({
+      success: true,
+      message: '已在游戏内打开愿望单界面。',
+      data: { wishPanelOpen: true },
+    }))
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+
+    await store.openWishPanel('win')
+    await store.openWishPanel('lose')
+
+    expect(cheatCommand).toHaveBeenNthCalledWith(1, 'cheat.openWishPanel', { outcome: 'win' })
+    expect(cheatCommand).toHaveBeenNthCalledWith(2, 'cheat.openWishPanel', { outcome: 'lose' })
+  })
+
   it('blocks opening the wish panel while an automation session is active', async () => {
     const cheatCommand = vi.fn()
     window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi

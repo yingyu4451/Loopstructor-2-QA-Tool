@@ -125,6 +125,38 @@ describe('game page controls', () => {
     expect(cheatCommand).toHaveBeenCalledWith('cheat.openWishPanel', {})
   })
 
+  it('switches the wish panel win/lose branch before opening it', async () => {
+    const cheatCommand = vi.fn(async () => ({ success: true, message: '已在游戏内打开愿望单界面。' }))
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.147',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage)
+    await flushPromises()
+    const branch = wrapper.get('.wishlist-branch')
+
+    expect(branch.findAll('button').map((item) => item.text())).toEqual(['仅打开', '胜利', '失败'])
+    await branch.get('[data-outcome="lose"]').trigger('click')
+    await wrapper.get('.wishlist-button').trigger('click')
+    await flushPromises()
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.openWishPanel', { outcome: 'lose' })
+
+    await branch.get('[data-outcome="win"]').trigger('click')
+    await wrapper.get('.wishlist-button').trigger('click')
+    await flushPromises()
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.openWishPanel', { outcome: 'win' })
+  })
+
   it('shows the selected Unity project, Bridge ownership, and Editor instances', () => {
     const store = useAppStore()
     store.snapshot = {

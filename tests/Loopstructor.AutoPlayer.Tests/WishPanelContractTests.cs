@@ -6,7 +6,8 @@ namespace Loopstructor.AutoPlayer.Tests;
 
 /// <summary>
 /// 工具直接打开游戏内 WishPanel，用于检查结算前的愿望单界面；
-/// 面板由 UIManager 的 WishPanel 资源键创建，关闭按钮绑定空结算回调。
+/// 面板由 UIManager 的 WishPanel 资源键创建，关闭按钮默认只收起面板，
+/// 选择胜利/失败分支时再继续展示对应结算预览。
 /// </summary>
 public sealed class WishPanelContractTests
 {
@@ -22,6 +23,19 @@ public sealed class WishPanelContractTests
         Assert.False(CheatCommands.IsMutationCommand(Command));
         // 打开全屏面板会打断自动游玩，但不需要写作弊标记。
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(Command));
+    }
+
+    [Theory]
+    [InlineData(null, true, "")]
+    [InlineData("", true, "")]
+    [InlineData("none", true, "")]
+    [InlineData("win", true, "win")]
+    [InlineData("LOSE", true, "lose")]
+    [InlineData("draw", false, "")]
+    public void WishOutcome_NormalizesSupportedBranches(string? value, bool valid, string expected)
+    {
+        Assert.Equal(valid, CheatWishPanelOutcomes.TryNormalize(value, out string outcome));
+        Assert.Equal(expected, outcome);
     }
 
     [Fact]
@@ -48,11 +62,15 @@ public sealed class WishPanelContractTests
         MethodDefinition bindClose = RequireMethod(bridge, "BindWishPanelCloseAction");
 
         Assert.Contains("MetroTD.UISystem.WishPanel", LoadedStrings(initialize));
+        Assert.Contains("MetroTD.UISystem.SettlementUI", LoadedStrings(initialize));
         Assert.Contains("ActFramework_ByHZR.UI.UIManager", LoadedStrings(initialize));
         Assert.Contains("WishPanel", LoadedStrings(openViaManager));
         Assert.Contains("OpenSelf", LoadedStrings(openSelf));
         Assert.Contains("IsOpen", LoadedStrings(RequireMethod(bridge, "IsWishPanelOpen")));
         Assert.Contains("m_continueToSettlement", LoadedStrings(bindClose));
+        Assert.Contains("SettlementWin", LoadedStrings(RequireMethod(bridge, "ContinueWishPanelAfterClose")));
+        Assert.Contains("SettlementLose", LoadedStrings(RequireMethod(bridge, "ContinueWishPanelAfterClose")));
+        Assert.Contains("ShowFlowSettlement", LoadedStrings(RequireMethod(bridge, "ContinueWishPanelAfterClose")));
         Assert.Contains(Calls(open), IsCall(BridgeType, "TryOpenWishPanelViaManager"));
         Assert.Contains(Calls(open), IsCall(BridgeType, "BindWishPanelCloseAction"));
         Assert.Contains(Calls(open), IsCall(BridgeType, "IsWishPanelOpen"));
@@ -74,7 +92,7 @@ public sealed class WishPanelContractTests
             "Loopstructor.AutoPlayer.EditorBridge.Runtime",
             "UnityEditorCheatBridge.cs"));
 
-        Assert.Contains("CheatCommands.OpenWishPanel => m_bridge.OpenWishPanel()", editorBridge, StringComparison.Ordinal);
+        Assert.Contains("CheatCommands.OpenWishPanel => m_bridge.OpenWishPanel(arguments)", editorBridge, StringComparison.Ordinal);
         Assert.Contains("m_bridge.TickWishPanelOpen()", editorBridge, StringComparison.Ordinal);
     }
 

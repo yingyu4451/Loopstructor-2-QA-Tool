@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.146
+./scripts/package.ps1 -Version 0.6.147
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.146-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.146-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.147-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.147-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.146",
+  "version": "0.6.147",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.146-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.147-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.145",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.145-to-0.6.146-win-x64.delta.zip",
+      "fromVersion": "0.6.146",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.146-to-0.6.147-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.146
-git push origin v0.6.146
+git tag v0.6.147
+git push origin v0.6.147
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.146
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.147
+
+- 「打开愿望单」新增「仅打开 / 胜利 / 失败」分支切换：仅打开时关闭按钮只收起面板；选择胜利或失败后，关闭愿望单会继续展示对应结算预览。`cheat.openWishPanel` 新增可选 `outcome` 参数（`win` / `lose`，省略或 `none` 仅打开），Player 与 Unity Editor Play Mode 共用，不写入愿望单已展示标记。
+- 流程对局进行中时，结算预览的返回按钮只关闭预览面板，不改动当前对局；真实流程结算等待确认时调用流程结算入口。
+- 测试：.NET 794、desktop vitest 79、node:test 10；Release 构建 0 警告。
 
 ### 0.6.146
 

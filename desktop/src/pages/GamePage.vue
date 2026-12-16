@@ -4,7 +4,7 @@ import { Check, FolderOpen, Gamepad2, HeartOutline, MonitorCog, Play, Plug, Plug
 import { useAppStore } from '../stores/app'
 import { useUiStore } from '../stores/ui'
 import EmptyState from '../components/EmptyState.vue'
-import type { GameLanguageOption } from '../types'
+import type { GameLanguageOption, WishPanelOutcome } from '../types'
 
 const store = useAppStore()
 const ui = useUiStore()
@@ -34,9 +34,17 @@ const gameLanguageStatus = computed<{ label: string; className: string; title: s
   return { label: '已同步', className: 'online', title: '当前语言已写入游戏设置。' }
 })
 const wishPanelDisabled = computed(() => !store.connected || store.writeLocked || ui.busy)
+const wishPanelOutcome = ref<WishPanelOutcome>('none')
+const wishPanelOutcomes: Array<{ value: WishPanelOutcome; label: string; title: string }> = [
+  { value: 'none', label: '仅打开', title: '只打开愿望单，关闭后继续游戏。' },
+  { value: 'win', label: '胜利', title: '打开愿望单，关闭后预览胜利结算。' },
+  { value: 'lose', label: '失败', title: '打开愿望单，关闭后预览失败结算。' },
+]
 const wishPanelTitle = computed(() => {
   if (!store.connected) return '连接游戏后才能打开游戏内愿望单界面。'
   if (store.writeLocked) return '自动游玩运行或暂停期间不能打开愿望单界面。'
+  if (wishPanelOutcome.value === 'win') return '打开愿望单，关闭后预览胜利结算。'
+  if (wishPanelOutcome.value === 'lose') return '打开愿望单，关闭后预览失败结算。'
   return '在游戏内打开愿望单界面。'
 })
 let editorRefreshTimer: number | undefined
@@ -66,7 +74,7 @@ async function chooseGameLanguage(language: GameLanguageOption) {
 
 async function openWishPanel() {
   if (wishPanelDisabled.value) return
-  await store.openWishPanel()
+  await store.openWishPanel(wishPanelOutcome.value)
 }
 
 onMounted(() => {
@@ -131,6 +139,19 @@ onBeforeUnmount(() => {
           <div><strong>{{ store.snapshot?.connection.label || '等待连接' }}</strong><small>{{ store.snapshot?.connection.reason || '游戏运行后会自动建立可信连接' }}</small></div>
         </div>
         <div class="launch-actions">
+          <div class="segmented-control wishlist-branch" role="group" aria-label="愿望单结算分支">
+            <button
+              v-for="item in wishPanelOutcomes"
+              :key="item.value"
+              type="button"
+              class="button compact"
+              :class="{ active: wishPanelOutcome === item.value }"
+              :aria-pressed="wishPanelOutcome === item.value"
+              :data-outcome="item.value"
+              :title="item.title"
+              @click="wishPanelOutcome = item.value"
+            >{{ item.label }}</button>
+          </div>
           <button
             class="btn btn-outline button secondary compact wishlist-button"
             :disabled="wishPanelDisabled"

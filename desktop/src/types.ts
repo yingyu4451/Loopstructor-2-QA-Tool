@@ -2,6 +2,7 @@ export type RouteKey = 'game' | 'saves' | 'autoplay' | 'vehicles' | 'items' | 'r
 export type ToastKind = 'success' | 'info' | 'warning' | 'error'
 export type SkinId = 'skyspine'
 export type CatalogPoolMode = 'all' | 'configured'
+export type WishPanelOutcome = 'none' | 'win' | 'lose'
 export type PersistentCheatOption = 'baseGodMode' | 'mapSkipEnabled' | 'enemyIdsVisible' | 'enemyBuffsVisible'
 
 export interface SpawnPointDraft {

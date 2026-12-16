@@ -558,3 +558,31 @@ public static class CheatCatalogPoolModes
     public static string Normalize(string? mode) =>
         string.Equals(mode, Configured, StringComparison.OrdinalIgnoreCase) ? Configured : All;
 }
+
+/// <summary>
+/// 愿望单界面关闭后的去向：缺省只收起界面，win / lose 继续展示对应结算。
+/// </summary>
+public static class CheatWishPanelOutcomes
+{
+    public const string None = "";
+    public const string Win = "win";
+    public const string Lose = "lose";
+
+    public static bool TryNormalize(string? outcome, out string normalized)
+    {
+        normalized = None;
+        if (string.IsNullOrWhiteSpace(outcome) || string.Equals(outcome, "none", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(outcome, Win, StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = Win;
+            return true;
+        }
+        if (string.Equals(outcome, Lose, StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = Lose;
+            return true;
+        }
+        return false;
+    }
+}
