@@ -68,7 +68,9 @@ public sealed class RewardChestBypassContractTests
         Assert.Contains("MetroTD.UISystem.RoomMapChoosePanel", strings);
         Assert.Contains("MetroTD.UISystem.MultiFunBtn", strings);
         Assert.Contains("SetRewardChoiceBlocked", strings);
+        Assert.Contains("SetPendingRewards", strings);
         Assert.Contains(patch.Methods, method => method.Name == "ForceOpen");
+        Assert.Contains("SetPendingRewards", LoadedStrings(RequireMethod(patch, "ResolveGateAccessors")));
 
         string[] allStrings = patch.Methods.SelectMany(LoadedStrings).ToArray();
         Assert.DoesNotContain("ClaimAllLevelRewards", allStrings);

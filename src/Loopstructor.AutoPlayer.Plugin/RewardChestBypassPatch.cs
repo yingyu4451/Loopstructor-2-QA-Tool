@@ -20,6 +20,7 @@ internal static class RewardChestBypassPatch
     private static bool _enabled;
     private static PropertyInfo? _roomPanelInstance;
     private static MethodInfo? _roomPanelSetBlocked;
+    private static MethodInfo? _roomPanelSetPendingRewards;
     private static PropertyInfo? _multiFunInstance;
     private static MethodInfo? _multiFunSetBlocked;
     private static Type? _rewardManagerType;
@@ -105,6 +106,8 @@ internal static class RewardChestBypassPatch
                     _harmony.Patch(target, transpiler: harmonyTranspiler);
                 }
                 _harmony.Patch(_roomPanelSetBlocked, prefix: harmonyPrefix);
+                if (_roomPanelSetPendingRewards != null)
+                    _harmony.Patch(_roomPanelSetPendingRewards, prefix: harmonyPrefix);
                 _harmony.Patch(_multiFunSetBlocked, prefix: harmonyPrefix);
                 _installed = true;
                 error = string.Empty;
@@ -174,6 +177,12 @@ internal static class RewardChestBypassPatch
                 _roomPanelSetBlocked.Invoke(roomPanel, new object[] { false });
                 applied = true;
             }
+            if (roomPanel != null && _roomPanelSetPendingRewards != null)
+            {
+                // 新版选关面板会因待领奖励收起整批选项；只解除输入锁还不够，必须同步清掉收起条件。
+                _roomPanelSetPendingRewards.Invoke(roomPanel, new object[] { false });
+                applied = true;
+            }
 
             object? multiFun = _multiFunInstance?.GetValue(null, null);
             if (multiFun != null && _multiFunSetBlocked != null)
@@ -214,6 +223,8 @@ internal static class RewardChestBypassPatch
             _roomPanelInstance = roomPanelType?.GetProperty("Instance", staticFlags);
             _roomPanelSetBlocked = roomPanelType?.GetMethod(
                 "SetRewardChoiceBlocked", instanceFlags, null, new[] { typeof(bool) }, null);
+            _roomPanelSetPendingRewards = roomPanelType?.GetMethod(
+                "SetPendingRewards", instanceFlags, null, new[] { typeof(bool) }, null);
             _multiFunInstance = multiFunType?.GetProperty("Instance", staticFlags);
             _multiFunSetBlocked = multiFunType?.GetMethod(
                 "SetRewardChoiceBlocked", instanceFlags, null, new[] { typeof(bool) }, null);

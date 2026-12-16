@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.148
+./scripts/package.ps1 -Version 0.6.149
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.148-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.148-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.149-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.149-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.148",
+  "version": "0.6.149",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.148-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.149-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.147",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.147-to-0.6.148-win-x64.delta.zip",
+      "fromVersion": "0.6.148",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.148-to-0.6.149-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.148
-git push origin v0.6.148
+git tag v0.6.149
+git push origin v0.6.149
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.148
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.149
+
+- 修复最新游戏源码更新后「不领奖励也能选关开战」失效：新版 `RoomMapChoosePanel.SetPendingRewards` 会在待领奖励时收起整批选关候选，原来只解除 `SetRewardChoiceBlocked` 输入锁已不足以显示选项。
+- 奖励箱补丁现在同时屏蔽待领奖励导致的收起状态，开启时立即展开选关候选；仍然不领取、不清空奖励账本，也不放开待展示战斗事件；旧版游戏没有该接口时自动跳过。
+- 测试：.NET 794、desktop vitest 82、node:test 10；Release 构建 0 警告。
 
 ### 0.6.148
 
