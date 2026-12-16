@@ -338,13 +338,19 @@ button:disabled, .disabled { color: #6f675d; cursor: not-allowed; }
 
 .objects-workspace { height: 100%; display: grid; grid-template-columns: minmax(360px, .9fr) minmax(420px, 1.1fr); gap: 12px; }
 .entity-list { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.entity-list-head { display: flex; flex-direction: column; }
+.entity-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
+.entity-filters .segmented-control { flex: 0 0 auto; }
+.entity-filters .segmented-control button { min-height: 32px; padding: 0 10px; }
+.entity-filters select { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 6px; font-size: 11px; }
 .entity-table { min-height: 0; overflow: auto; display: grid; align-content: start; gap: 4px; }
 .entity-table > button { min-height: 52px; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid #493724; background: #17130f; text-align: left; padding: 6px 9px; }
 .entity-table > button.active { border-color: var(--green); background: #202b1c; }
 .entity-table > button > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
 .entity-table strong { font-size: 12px; color: #eadcc9; }
 .entity-table small { font: 9px Bahnschrift, sans-serif; color: var(--muted); }
-.entity-icon { color: var(--brass); }
+.entity-icon { width: 30px; height: 30px; display: grid; place-items: center; overflow: hidden; color: var(--brass); }
+.entity-icon img { width: 26px; height: 26px; object-fit: contain; }
 .entity-editor { display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); align-content: start; }
 .form-grid { display: grid; gap: 10px; }
 .two-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }

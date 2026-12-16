@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.147
+./scripts/package.ps1 -Version 0.6.148
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.147-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.147-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.148-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.148-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.147",
+  "version": "0.6.148",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.147-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.148-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.146",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.146-to-0.6.147-win-x64.delta.zip",
+      "fromVersion": "0.6.147",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.147-to-0.6.148-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.147
-git push origin v0.6.147
+git tag v0.6.148
+git push origin v0.6.148
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.147
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.148
+
+- 对象属性页的战车与怪物列表改为显示游戏真实图标（Host 内联的 `iconDataUrl` / `iconBase64`），缺失时保留原类型图标。
+- 对象属性页修改属性、设置附魔、删除对象后刷新列表时保留当前选中项和右侧编辑面板，并按最新数据回填属性值与附魔。
+- 对象属性页的战车列表新增位置（全部 / 场上 / 背包）、羁绊、等级筛选；`cheat.queryVehicles` 额外返回 `initialFetters`、`familyKey`、`typeKey`、`isBackpack`，旧数据缺字段时由界面按目录或激活状态回退识别。
+- 测试：.NET 794、desktop vitest 82、node:test 10；Release 构建 0 警告。
 
 ### 0.6.147
 

@@ -1,36 +1,111 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Bug, Plug, RefreshCw, Save, ScanSearch, TrainFront, Trash2 } from '../icons'
+import { computed, ref, watch } from 'vue'
+import { Bug, Plug, RefreshCw, Save, ScanSearch, Search, TrainFront, Trash2 } from '../icons'
 import { useAppStore } from '../stores/app'
 import EmptyState from '../components/EmptyState.vue'
 
+type ObjectKind = 'vehicles' | 'enemies'
+type LocationFilter = 'all' | 'field' | 'backpack'
+type Row = Record<string, any>
+
 const store = useAppStore()
-const active = ref<'vehicles' | 'enemies'>('vehicles')
-const selected = ref<Record<string, any>>()
+const active = ref<ObjectKind>('vehicles')
+const selectedKey = ref('')
 const attributeId = ref('')
 const attributeValue = ref(0)
 const enchantmentId = ref('')
 const enchantmentLevel = ref(1)
-const rows = computed(() => active.value === 'vehicles' ? store.vehicles : store.enemies)
+const locationFilter = ref<LocationFilter>('all')
+const fetterFilter = ref('')
+const levelFilter = ref(0)
+const locationOptions: Array<{ value: LocationFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'field', label: '场上' },
+  { value: 'backpack', label: '背包' },
+]
+
+const rows = computed<Row[]>(() => active.value === 'vehicles' ? store.vehicles : store.enemies)
+const selected = computed(() => rows.value.find((row) => rowKey(row) === selectedKey.value))
 const attributes = computed(() => selected.value?.attributes ?? [])
 const enchantments = computed(() => store.catalogItems('enchantments'))
+const catalogVehicles = computed(() => store.catalogItems('vehicles'))
+const vehicleFetterOptions = computed(() => {
+  const found = new Map<string, string>()
+  for (const row of store.vehicles) {
+    for (const fetter of rowFetters(row)) {
+      if (fetter?.id && !found.has(fetter.id)) found.set(fetter.id, fetter.name || fetter.id)
+    }
+  }
+  return [...found.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+})
+const levelOptions = computed(() => [...new Set(store.vehicles
+  .map((row) => Number(row.level))
+  .filter((level) => Number.isFinite(level) && level > 0))].sort((a, b) => a - b))
+const filteredRows = computed(() => {
+  if (active.value !== 'vehicles') return rows.value
+  return rows.value.filter((row) => {
+    if (locationFilter.value === 'field' && isBackpackVehicle(row)) return false
+    if (locationFilter.value === 'backpack' && !isBackpackVehicle(row)) return false
+    if (fetterFilter.value && !rowFetters(row).some((fetter) => fetter.id === fetterFilter.value)) return false
+    if (levelFilter.value > 0 && Number(row.level) !== levelFilter.value) return false
+    return true
+  })
+})
+const hasVehicleFilters = computed(() =>
+  locationFilter.value !== 'all' || Boolean(fetterFilter.value) || levelFilter.value > 0)
 
-async function refresh() {
-  selected.value = undefined
-  if (active.value === 'vehicles') await store.refreshVehicles()
-  else await store.refreshEnemies()
+watch(selected, (row) => { if (row) syncEditor(row) })
+watch(vehicleFetterOptions, (options) => {
+  if (fetterFilter.value && !options.some((option) => option.id === fetterFilter.value)) fetterFilter.value = ''
+})
+watch(levelOptions, (options) => {
+  if (levelFilter.value > 0 && !options.includes(levelFilter.value)) levelFilter.value = 0
+})
+
+function isBackpackVehicle(row: Row) {
+  return row.isBackpack === true || (row.isBackpack == null && row.active === false)
 }
-function selectRow(row: Record<string, any>) {
-  selected.value = row
-  const first = row.attributes?.[0]
-  attributeId.value = first?.id ?? ''
-  attributeValue.value = Number(first?.baseValue ?? first?.value ?? 0)
-  const firstEnchantment = row.enchantments?.[0]
+function rowFetters(row: Row): Array<{ id: string; name?: string; iconDataUrl?: string }> {
+  if (Array.isArray(row.initialFetters) && row.initialFetters.length > 0) return row.initialFetters
+  const match = catalogVehicles.value.find((item) =>
+    item.enumName === row.enumName || item.enumName === row.typeId || item.id === row.typeId || item.id === row.enumName)
+  return match?.initialFetters ?? (Array.isArray(row.initialFetters) ? row.initialFetters : [])
+}
+function rowKey(row: Row) {
+  if (active.value === 'vehicles') return String(row.vehicleId ?? row.instanceId ?? row.enumName ?? row.id ?? '')
+  return String(row.runtimeId ?? row.instanceId ?? row.id ?? '')
+}
+function rowIcon(row: Row) {
+  if (row.iconDataUrl) return row.iconDataUrl
+  if (!row.iconBase64) return ''
+  return row.iconBase64.startsWith('data:') ? row.iconBase64 : `data:image/png;base64,${row.iconBase64}`
+}
+function syncEditor(row: Row) {
+  const attribute = row.attributes?.find((item: Row) => item.id === attributeId.value) ?? row.attributes?.[0]
+  attributeId.value = attribute?.id ?? ''
+  attributeValue.value = Number(attribute?.baseValue ?? attribute?.value ?? 0)
+  const currentEnchantment = row.enchantments?.find((item: Row) => (item.id ?? item.enumName) === enchantmentId.value)
+  const firstEnchantment = currentEnchantment ?? row.enchantments?.[0]
   enchantmentId.value = firstEnchantment?.id ?? firstEnchantment?.enumName ?? enchantments.value[0]?.id ?? ''
   enchantmentLevel.value = Number(firstEnchantment?.level ?? 1)
 }
+
+async function refresh() {
+  if (active.value === 'vehicles') await store.refreshVehicles()
+  else await store.refreshEnemies()
+  if (!rows.value.some((row) => rowKey(row) === selectedKey.value)) selectedKey.value = ''
+}
+async function switchKind(kind: ObjectKind) {
+  if (active.value === kind) return
+  active.value = kind
+  selectedKey.value = ''
+  await refresh()
+}
+function selectRow(row: Row) {
+  selectedKey.value = rowKey(row)
+}
 function selectAttribute() {
-  const attribute = attributes.value.find((item: any) => item.id === attributeId.value)
+  const attribute = attributes.value.find((item: Row) => item.id === attributeId.value)
   attributeValue.value = Number(attribute?.baseValue ?? attribute?.value ?? 0)
 }
 async function modify() {
@@ -40,6 +115,10 @@ async function modify() {
     ? { vehicleId: selected.value.vehicleId || selected.value.runtimeId || selected.value.id }
     : { runtimeId: selected.value.runtimeId || selected.value.id }
   if (await store.command(command, { ...identity, attributeId: attributeId.value, value: attributeValue.value })) await refresh()
+}
+async function removeVehicle() {
+  if (!selected.value) return
+  if (await store.command('cheat.removeVehicle', { vehicleId: selected.value.vehicleId || selected.value.runtimeId })) await refresh()
 }
 async function setEnchantment() {
   if (!selected.value || !enchantmentId.value || active.value !== 'vehicles') return
@@ -54,31 +133,62 @@ async function setEnchantment() {
 <template>
   <div class="objects-workspace">
     <section class="card entity-list mechanical-section">
-      <header class="section-heading compact-heading">
-        <div class="tabs tabs-box segmented-control" role="group" aria-label="对象类型">
-          <button class="tab" :class="{ active: active === 'vehicles' }" :aria-pressed="active === 'vehicles'" @click="active = 'vehicles'; refresh()"><TrainFront :size="16" />战车</button>
-          <button class="tab" :class="{ active: active === 'enemies' }" :aria-pressed="active === 'enemies'" @click="active = 'enemies'; refresh()"><Bug :size="16" />怪物</button>
+      <div class="entity-list-head">
+        <header class="section-heading compact-heading">
+          <div class="tabs tabs-box segmented-control" role="group" aria-label="对象类型">
+            <button type="button" class="tab" :class="{ active: active === 'vehicles' }" :aria-pressed="active === 'vehicles'" @click="switchKind('vehicles')"><TrainFront :size="16" />战车</button>
+            <button type="button" class="tab" :class="{ active: active === 'enemies' }" :aria-pressed="active === 'enemies'" @click="switchKind('enemies')"><Bug :size="16" />怪物</button>
+          </div>
+          <button class="btn btn-square btn-ghost btn-sm icon-button" aria-label="刷新对象" :disabled="!store.connected" @click="refresh"><RefreshCw :size="17" /></button>
+        </header>
+        <div v-if="active === 'vehicles'" class="entity-filters">
+          <div class="segmented-control" role="group" aria-label="战车位置筛选">
+            <button
+              v-for="option in locationOptions"
+              :key="option.value"
+              type="button"
+              class="button compact"
+              :class="{ active: locationFilter === option.value }"
+              :aria-pressed="locationFilter === option.value"
+              @click="locationFilter = option.value"
+            >{{ option.label }}</button>
+          </div>
+          <select v-model="fetterFilter" class="select select-bordered" aria-label="按羁绊筛选" name="object-fetter-filter" autocomplete="off">
+            <option value="">全部羁绊</option>
+            <option v-for="fetter in vehicleFetterOptions" :key="fetter.id" :value="fetter.id">{{ fetter.name }}</option>
+          </select>
+          <select v-model.number="levelFilter" class="select select-bordered" aria-label="按等级筛选" name="object-level-filter" autocomplete="off">
+            <option :value="0">全部等级</option>
+            <option v-for="level in levelOptions" :key="level" :value="level">L{{ level }}</option>
+          </select>
         </div>
-        <button class="btn btn-square btn-ghost btn-sm icon-button" aria-label="刷新对象" :disabled="!store.connected" @click="refresh"><RefreshCw :size="17" /></button>
-      </header>
+      </div>
       <div class="entity-table" role="listbox">
-        <button v-for="row in rows" :key="row.runtimeId || row.vehicleId || row.id" :class="{ active: selected === row }" @click="selectRow(row)">
-          <span class="entity-icon"><TrainFront v-if="active === 'vehicles'" :size="18" /><Bug v-else :size="18" /></span>
-          <span><strong>{{ row.name || row.enumName || row.id }}</strong><small>{{ row.enumName || row.runtimeId || row.vehicleId }}</small></span>
+        <button v-for="row in filteredRows" :key="rowKey(row)" type="button" :class="{ active: selected === row }" @click="selectRow(row)">
+          <span class="entity-icon">
+            <img v-if="rowIcon(row)" :src="rowIcon(row)" alt="" width="26" height="26" loading="lazy" />
+            <TrainFront v-else-if="active === 'vehicles'" :size="18" />
+            <Bug v-else :size="18" />
+          </span>
+          <span>
+            <strong>{{ row.name || row.enumName || row.id }}</strong>
+            <small>{{ active === 'vehicles' ? `${row.enumName || row.typeId || row.vehicleId || ''} · ${isBackpackVehicle(row) ? '背包' : '场上'}` : (row.enumName || row.runtimeId || row.vehicleId) }}</small>
+          </span>
           <span>{{ row.health != null ? `${row.health} / ${row.maxHealth}` : row.level ? `L${row.level}` : '' }}</span>
         </button>
         <EmptyState
-          v-if="rows.length === 0"
-          :icon="!store.connected ? Plug : active === 'vehicles' ? TrainFront : Bug"
-          :title="!store.connected ? '等待选择游戏' : '还没有读取到对象'"
-          :hint="!store.connected ? '选择游戏后读取当前场景对象。' : '点击右上角刷新读取当前场景。'"
+          v-if="filteredRows.length === 0"
+          :icon="!store.connected ? Plug : active === 'vehicles' ? (hasVehicleFilters ? Search : TrainFront) : Bug"
+          :title="!store.connected ? '等待选择游戏' : hasVehicleFilters ? '没有匹配的战车' : '还没有读取到对象'"
+          :hint="!store.connected ? '选择游戏后读取当前场景对象。' : hasVehicleFilters ? '调整筛选条件。' : '点击右上角刷新读取当前场景。'"
         >
           <button v-if="!store.connected" class="btn btn-outline btn-sm button secondary compact" @click="store.setRoute('game')">去选择游戏</button>
         </EmptyState>
       </div>
     </section>
     <section class="card entity-editor mechanical-section" :class="{ mutationLocked: store.writeLocked }">
-      <header class="section-heading"><div><h2>{{ selected?.name || '选择一个对象' }}</h2><p v-if="selected">{{ selected.enumName || selected.runtimeId }}</p></div></header>      <template v-if="selected">
+      <header class="section-heading"><div><h2>{{ selected?.name || '选择一个对象' }}</h2><p v-if="selected">{{ selected.enumName || selected.runtimeId }}</p></div></header>
+      <template v-if="selected">
         <div class="entity-summary">
           <div><span>位置</span><strong>{{ selected.position ? `${selected.position.x} / ${selected.position.y} / ${selected.position.z}` : '-' }}</strong></div>
           <div><span>运行时 ID</span><strong>{{ selected.runtimeId || selected.vehicleId || '-' }}</strong></div>
@@ -89,7 +199,7 @@ async function setEnchantment() {
         </div>
         <div class="action-bar right">
           <button class="btn btn-primary button primary" :disabled="store.writeLocked || !attributeId" @click="modify"><Save :size="17" />应用修改</button>
-          <button v-if="active === 'vehicles'" class="btn btn-error button danger" :disabled="store.writeLocked" @click="store.command('cheat.removeVehicle', { vehicleId: selected.vehicleId || selected.runtimeId }).then(refresh)"><Trash2 :size="17" />删除战车</button>
+          <button v-if="active === 'vehicles'" class="btn btn-error button danger" :disabled="store.writeLocked" @click="removeVehicle"><Trash2 :size="17" />删除战车</button>
         </div>
         <div v-if="active === 'vehicles'" class="enchantment-readout">
           <h3>当前附魔</h3>
@@ -105,4 +215,3 @@ async function setEnchantment() {
     </section>
   </div>
 </template>
-

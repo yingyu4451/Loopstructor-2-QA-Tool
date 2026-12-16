@@ -4472,14 +4472,19 @@ internal sealed class CheatRuntimeBridge
     {
         JObject state = BuildVehicleReference(vehicle);
         Component component = vehicle as Component
-                              ?? throw new InvalidOperationException("战车实例不是有效的 Unity 组件。");
+            ?? throw new InvalidOperationException("战车实例不是有效的 Unity 组件。");
         object? vehicleType = GetMember(vehicle, "vehicleType");
         if (vehicleType != null)
         {
-            CopyCatalogPresentation(BuildVehicleCatalogItem(vehicleType), state);
+            JObject catalog = BuildVehicleCatalogItem(vehicleType);
+            CopyCatalogPresentation(catalog, state);
+            state["initialFetters"] = catalog["initialFetters"]?.DeepClone() ?? new JArray();
+            state["familyKey"] = catalog["familyKey"]?.DeepClone() ?? JValue.CreateNull();
+            state["typeKey"] = catalog["typeKey"]?.DeepClone() ?? JValue.CreateNull();
         }
         state["runtimeName"] = component.gameObject.name;
         state["active"] = component.gameObject.activeInHierarchy;
+        state["isBackpack"] = IsBackpackVehicle(vehicle);
         state["position"] = VectorData(component.transform.position);
         state["attributes"] = BuildEditableAttributes(component, isEnemy: false, receiver: null);
         state["enchantments"] = BuildVehicleEnchantments(vehicle);

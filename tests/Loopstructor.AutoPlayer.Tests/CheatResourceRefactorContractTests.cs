@@ -221,6 +221,9 @@ public sealed class CheatResourceRefactorContractTests
             bridge.Methods,
             method => method.Name == "GetRequiredCheatVehicleConfiguration");
         Assert.Contains(Calls(buildState), IsCall(BridgeType, "BuildVehicleCatalogItem"));
+        Assert.Contains("initialFetters", LoadedStrings(buildState));
+        Assert.Contains("isBackpack", LoadedStrings(buildState));
+        Assert.Contains(Calls(buildState), IsCall(BridgeType, "IsBackpackVehicle"));
         Assert.DoesNotContain(Calls(buildState), IsCall(BridgeType, "AllVehicleValues"));
         Assert.DoesNotContain(Calls(buildCatalogItem), IsCall(BridgeType, "AllVehicleValues"));
     }
