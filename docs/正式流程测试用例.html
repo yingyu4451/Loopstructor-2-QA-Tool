@@ -515,13 +515,14 @@
   .bar-seg.blocked { background: var(--blocked); }
   .bar-seg.todo { background: #4b637b; }
 
+  .task-item { position: relative; }
   .task-row {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) 16px;
+    grid-template-columns: 28px minmax(0, 1fr);
     align-items: center;
     gap: 9px;
     width: 100%;
-    padding: 9px 8px 10px;
+    padding: 9px 78px 10px 8px;
     border: 1px solid transparent;
     border-radius: 10px;
     background: transparent;
@@ -535,8 +536,41 @@
     transition: background-color .12s ease, border-color .12s ease;
   }
   .task-row:hover { background: #1c2c3b; }
+  .task-item:hover .task-row { background: #1c2c3b; }
   .task-row[aria-current="true"] { background: #22364a; border-color: #3d5d7a; }
+  .task-item:hover .task-row[aria-current="true"] { background: #22364a; }
   .task-row:focus-visible { outline-offset: -2px; }
+  .quick-pass {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: #182a3a;
+    color: var(--text-2);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+  }
+  .quick-pass svg { width: 12px; height: 12px; }
+  .quick-pass:hover { background: #243b50; border-color: #5b7c98; color: var(--text); }
+  .quick-pass.state-pass {
+    background: rgba(99, 214, 163, .16);
+    border-color: rgba(99, 214, 163, .58);
+    color: #bdf3dd;
+  }
+  .quick-pass.state-pass:hover { background: rgba(99, 214, 163, .24); border-color: var(--pass); color: #dcfbee; }
+  .quick-pass:focus-visible { outline-offset: 2px; }
   .row-state-icon {
     display: grid;
     place-items: center;
@@ -1243,10 +1277,10 @@
             <fieldset class="result-section">
               <legend class="field-label">测试结果</legend>
               <div class="result-grid" id="resultGrid" role="group" aria-label="测试结果">
-                <button type="button" class="result-btn todo" data-status="todo" aria-pressed="false" title="待测"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="10" r="2.2" fill="currentColor" opacity=".55"/></svg><span>待测</span></button>
-                <button type="button" class="result-btn pass" data-status="pass" aria-pressed="false" title="通过"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.1 10.2l2.6 2.6 5.2-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>通过</span></button>
-                <button type="button" class="result-btn fail" data-status="fail" aria-pressed="false" title="失败"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.9 6.9l6.2 6.2M13.1 6.9l-6.2 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>失败</span></button>
-                <button type="button" class="result-btn blocked" data-status="blocked" aria-pressed="false" title="阻塞"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.3 10h7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>阻塞</span></button>
+                <button type="button" class="result-btn todo" data-status="todo" aria-pressed="false" aria-keyshortcuts="1" title="待测（快捷键 1）"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="10" r="2.2" fill="currentColor" opacity=".55"/></svg><span>待测</span></button>
+                <button type="button" class="result-btn pass" data-status="pass" aria-pressed="false" aria-keyshortcuts="2" title="通过（快捷键 2）"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.1 10.2l2.6 2.6 5.2-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>通过</span></button>
+                <button type="button" class="result-btn fail" data-status="fail" aria-pressed="false" aria-keyshortcuts="3" title="失败（快捷键 3）"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.9 6.9l6.2 6.2M13.1 6.9l-6.2 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>失败</span></button>
+                <button type="button" class="result-btn blocked" data-status="blocked" aria-pressed="false" aria-keyshortcuts="4" title="阻塞（快捷键 4）"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.3 10h7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>阻塞</span></button>
               </div>
               <p class="result-hint" id="resultHint" hidden>失败或阻塞时请补实际表现或缺陷编号。</p>
             </fieldset>
@@ -2153,6 +2187,7 @@ const DATA = {
 const STORAGE_KEY = 'loopstructor.formal-flow.todo.v2';
 const STATUS_KEYS = ['todo', 'pass', 'fail', 'blocked'];
 const STATUS_LABEL = { todo: '待测', pass: '通过', fail: '失败', blocked: '阻塞' };
+const STATUS_KEY_MAP = { '1': 'todo', '2': 'pass', '3': 'fail', '4': 'blocked' };
 const STATUS_ICON = {
   todo: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="10" r="2.2" fill="currentColor" opacity=".55"/></svg>',
   pass: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.1 10.2l2.6 2.6 5.2-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -2420,22 +2455,28 @@ function segmentsMarkup() {
 function taskRowMarkup(item) {
   const entry = store.cases[item.id] || {};
   const status = statusOf(item.id);
+  const isPass = status === 'pass';
   return `
-    <button type="button" class="task-row" data-case-id="${esc(item.id)}" data-state="${status}" aria-current="false">
-      <span class="row-state-icon" aria-hidden="true">${STATUS_ICON[status]}</span>
-      <span class="row-body">
-        <span class="row-top">
-          <span class="row-id">${esc(item.id)}</span>
-          <span class="row-title">${esc(item.op)}</span>
+    <div class="task-item">
+      <button type="button" class="task-row" data-case-id="${esc(item.id)}" data-state="${status}" aria-current="false">
+        <span class="row-state-icon" aria-hidden="true">${STATUS_ICON[status]}</span>
+        <span class="row-body">
+          <span class="row-top">
+            <span class="row-id">${esc(item.id)}</span>
+            <span class="row-title">${esc(item.op)}</span>
+          </span>
+          <span class="row-meta">
+            <span class="pri-tag pri-${item.priority.toLowerCase()}">${esc(item.priority)}</span>
+            <span class="row-status-text state-${status}">${STATUS_LABEL[status]}</span>
+            <span class="row-note"${String(entry.note || '').trim() ? '' : ' hidden'}>有备注</span>
+          </span>
         </span>
-        <span class="row-meta">
-          <span class="pri-tag pri-${item.priority.toLowerCase()}">${esc(item.priority)}</span>
-          <span class="row-status-text state-${status}">${STATUS_LABEL[status]}</span>
-          <span class="row-note"${String(entry.note || '').trim() ? '' : ' hidden'}>有备注</span>
-        </span>
-      </span>
-      <span class="row-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-    </button>`;
+      </button>
+      <button type="button" class="quick-pass state-${status}" data-case-id="${esc(item.id)}" aria-pressed="${isPass ? 'true' : 'false'}" aria-label="${esc(isPass ? `将 ${item.id} 恢复为待测` : `将 ${item.id} 标记为通过`)}" title="${isPass ? '点击恢复待测' : '直接标记通过'}">
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.2 8.4l3.1 3 6.4-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="quick-pass-label">${isPass ? '已通过' : '通过'}</span>
+      </button>
+    </div>`;
 }
 function buildTaskList() {
   refs.taskGroups.innerHTML = DATA.modules.map((module) => {
@@ -2706,6 +2747,16 @@ function syncTaskRow(id) {
   }
   const noteEl = row.querySelector('.row-note');
   if (noteEl) noteEl.hidden = !hasNote(id);
+  const quick = row.closest('.task-item')?.querySelector('.quick-pass');
+  if (quick) {
+    const isPass = status === 'pass';
+    quick.className = `quick-pass state-${status}`;
+    quick.setAttribute('aria-pressed', String(isPass));
+    quick.setAttribute('aria-label', isPass ? `将 ${id} 恢复为待测` : `将 ${id} 标记为通过`);
+    quick.title = isPass ? '点击恢复待测' : '直接标记通过';
+    const label = quick.querySelector('.quick-pass-label');
+    if (label) label.textContent = isPass ? '已通过' : '通过';
+  }
 }
 function syncAllRows() {
   for (const item of DATA.cases) syncTaskRow(item.id);
@@ -2735,9 +2786,22 @@ function updatePanelNavigation() {
   const canStep = !(visible.length === 0 || (visible.length === 1 && index !== -1));
   refs.prevCase.disabled = !canStep;
   refs.nextCase.disabled = !canStep;
+  if (!selectedId) {
+    refs.nextPending.textContent = '下一条待测';
+    refs.nextPending.disabled = true;
+    refs.nextPending.title = '没有选中的用例';
+    return;
+  }
   const pendingTarget = findNextPendingTarget();
-  refs.nextPending.disabled = !pendingTarget;
-  refs.nextPending.title = pendingTarget ? '跳到当前筛选结果中的下一条待测用例' : '当前筛选结果中没有其他待测用例';
+  if (statusOf(selectedId) === 'todo') {
+    refs.nextPending.disabled = false;
+    refs.nextPending.textContent = pendingTarget ? '通过并下一条' : '标记通过';
+    refs.nextPending.title = pendingTarget ? '标记通过并跳到下一条待测' : '标记当前用例为通过';
+  } else {
+    refs.nextPending.textContent = '下一条待测';
+    refs.nextPending.disabled = !pendingTarget;
+    refs.nextPending.title = pendingTarget ? '跳到当前筛选结果中的下一条待测用例' : '当前筛选结果中没有其他待测用例';
+  }
 }
 function renderInspector() {
   const item = selectedId ? CASE_BY_ID.get(selectedId) : null;
@@ -2836,7 +2900,7 @@ function stepCase(direction) {
 function setStatus(id, value) {
   if (!CASE_BY_ID.has(id) || !STATUS_KEYS.includes(value)) return;
   const entry = ensureEntry(id);
-    if (value === 'todo') delete entry.status;
+  if (value === 'todo') delete entry.status;
   else entry.status = value;
   if (value !== 'todo') applyDefaultsToEntry(id);
   cleanupEntry(id);
@@ -2846,6 +2910,23 @@ function setStatus(id, value) {
   refreshList({ ensureSelection: false });
   if (selectedId === id) renderInspector();
   syncUrl();
+}
+function toggleQuickPass(id) {
+  if (!CASE_BY_ID.has(id)) return;
+  setStatus(id, statusOf(id) === 'pass' ? 'todo' : 'pass');
+}
+function passOrNextPending() {
+  if (!selectedId) return;
+  const id = selectedId;
+  if (statusOf(id) === 'todo') {
+    setStatus(id, 'pass');
+    const target = findNextPendingTarget();
+    if (target) chooseCase(target.id);
+    else updatePanelNavigation();
+    return;
+  }
+  const target = findNextPendingTarget();
+  if (target) chooseCase(target.id);
 }
 function onRecordInput(field) {
   if (!selectedId) return;
@@ -3061,10 +3142,21 @@ function bindEvents() {
   });
 
   refs.taskGroups.addEventListener('click', (event) => {
+    const quick = event.target.closest('.quick-pass');
+    if (quick) {
+      toggleQuickPass(quick.dataset.caseId);
+      return;
+    }
     const row = event.target.closest('.task-row');
     if (!row) return;
     chooseCase(row.dataset.caseId);
     if (!desktopQuery.matches) openTaskModal();
+  });
+  refs.taskGroups.addEventListener('focusin', (event) => {
+    if (!desktopQuery.matches) return;
+    const row = event.target.closest('.task-row');
+    if (!row) return;
+    if (row.dataset.caseId !== selectedId) chooseCase(row.dataset.caseId);
   });
   refs.taskGroups.addEventListener('keydown', (event) => {
     if (!desktopQuery.matches) return;
@@ -3085,6 +3177,25 @@ function bindEvents() {
     chooseCase(nextRow.dataset.caseId);
     nextRow.focus({ preventScroll: true });
     nextRow.scrollIntoView({ block: 'nearest' });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (currentView !== 'tasks' || !selectedId || !refs.taskPanel.open) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    const inPanel = Boolean(target.closest('#taskPanel'));
+    const onBody = target === document.body || target === document.documentElement || target.id === 'main';
+    const mapped = STATUS_KEY_MAP[event.key];
+    if (mapped) {
+      if (!inPanel && !onBody && !target.closest('.task-row')) return;
+      event.preventDefault();
+      setStatus(selectedId, mapped);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (!inPanel && !onBody) return;
+    event.preventDefault();
+    stepCase(event.key === 'ArrowDown' ? 1 : -1);
   });
 
   refs.statusTabs.addEventListener('click', (event) => {
@@ -3143,10 +3254,7 @@ function bindEvents() {
 
   refs.prevCase.addEventListener('click', () => stepCase(-1));
   refs.nextCase.addEventListener('click', () => stepCase(1));
-  refs.nextPending.addEventListener('click', () => {
-    const target = findNextPendingTarget();
-    if (target) chooseCase(target.id);
-  });
+  refs.nextPending.addEventListener('click', passOrNextPending);
   refs.panelClose.addEventListener('click', closePanel);
 
   refs.taskPanel.addEventListener('click', (event) => {
