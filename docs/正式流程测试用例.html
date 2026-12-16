@@ -530,7 +530,7 @@
     text-align: left;
     cursor: pointer;
     content-visibility: auto;
-    contain-intrinsic-size: auto 60px;
+    contain-intrinsic-size: auto 86px;
     scroll-margin-top: 44px;
     scroll-margin-bottom: 8px;
     transition: background-color .12s ease, border-color .12s ease;
@@ -543,7 +543,7 @@
   .quick-pass {
     position: absolute;
     right: 8px;
-    top: 50%;
+    top: 13px;
     z-index: 1;
     display: inline-flex;
     align-items: center;
@@ -559,7 +559,6 @@
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    transform: translateY(-50%);
     transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   }
   .quick-pass svg { width: 12px; height: 12px; }
@@ -606,6 +605,23 @@
     white-space: nowrap;
   }
   .task-row:hover .row-title { color: var(--text); }
+  .row-expected {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+  .row-expected-label {
+    flex: 0 0 auto;
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.85;
+  }
+  .row-expected-text { min-width: 0; overflow-wrap: anywhere; }
   .row-meta { display: flex; align-items: center; gap: 7px; min-width: 0; }
   .pri-tag {
     display: inline-flex;
@@ -2464,6 +2480,10 @@ function taskRowMarkup(item) {
           <span class="row-top">
             <span class="row-id">${esc(item.id)}</span>
             <span class="row-title">${esc(item.op)}</span>
+          </span>
+          <span class="row-expected">
+            <span class="row-expected-label">预期</span>
+            <span class="row-expected-text">${esc(item.expected)}</span>
           </span>
           <span class="row-meta">
             <span class="pri-tag pri-${item.priority.toLowerCase()}">${esc(item.priority)}</span>
