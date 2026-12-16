@@ -24,21 +24,21 @@ function snapshot(): HostSnapshot {
 function flowResponse(overrides: Partial<FlowProgressResponse> = {}): FlowProgressResponse {
   return {
     available: true,
-    saveRoot: 'C:\\saves\\PlayerFlow\\slot_demo-v1',
-    profilePath: 'C:\\saves\\PlayerFlow\\slot_demo-v1\\profile.json',
+    saveRoot: 'C:\\saves\\PlayerFlow\\slot_demo-v2',
+    profilePath: 'C:\\saves\\PlayerFlow\\slot_demo-v2\\profile.json',
     lastWriteUtc: '2026-11-25T08:00:00.000Z',
     reason: '',
     progress: {
       revision: 12,
       profileId: 'demo',
-      segmentId: 'demo_free',
+      segmentId: 'demo_v2_free',
       phase: 2,
       tutorialDeathCount: 1,
       hasBattleSave: true,
       sourceFluid: 46,
       lastCompletedLayers: 23,
       unlockedVehicleCount: 3,
-      unlockedCharacters: ['Character_Seraphina', 'Character_Vera', 'Character_Greta'],
+      unlockedCharacters: ['Character_Seraphina', 'Character_Vera', 'Character_Rayne'],
       unlockedCharacterCount: 3,
       characterLevels: { Character_Seraphina: 2 },
       upgradeLevels: { character_1_node_choices: 1 },
@@ -67,27 +67,55 @@ describe('flow test model', () => {
       .toMatchObject({ state: 'unknown' })
   })
 
-  it('matches lieutenants by stable character ids across save layouts', () => {
-    const response = flowResponse()
-    const withVera = flowResponse({
-      progress: {
-        ...flowResponse().progress!,
-        unlockedCharacters: ['Character_Seraphina', 'Character_Vera'],
-      },
+  it('maps each lieutenant to its current Character_* save id and still reads legacy ids', () => {
+    const autoFor = (stageId: string, checkId: string) => {
+      const rule = FLOW_STAGES.find((stage) => stage.id === stageId)?.checks.find((check) => check.id === checkId)?.auto
+      expect(rule).toBeDefined()
+      return rule!
+    }
+    const unlocked = (...ids: string[]) => flowResponse({
+      progress: { ...flowResponse().progress!, unlockedCharacters: ids, unlockedCharacterCount: ids.length },
     })
 
-    expect(evaluateAutoRule({ type: 'characterAny', ids: ['character_2', 'Character_Vera'] }, withVera))
-      .toMatchObject({ state: 'met' })
-    expect(evaluateAutoRule({ type: 'characterAny', ids: ['character_3', 'Character_Greta', 'Character_Elaina'] }, withVera))
-      .toMatchObject({ state: 'unmet' })
-    expect(evaluateAutoRule({ type: 'characterAny', ids: ['character_3', 'Character_Greta', 'Character_Elaina'] }, flowResponse({
-      progress: {
-        ...flowResponse().progress!,
-        unlockedCharacters: ['Character_Seraphina', 'Character_Elaina'],
-      },
-    }))).toMatchObject({ state: 'met' })
-    expect(evaluateAutoRule({ type: 'characterAny', ids: ['charACTER_seraphina'] }, response))
-      .toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('second-run-chain', 's09-chain-join'), unlocked('Character_Vera'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('third-run-launch', 's10-join'), unlocked('Character_Rayne'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('third-run-launch', 's10-join'), unlocked('Character_Greta', 'Character_Elaina'))).toMatchObject({ state: 'unmet' })
+    expect(evaluateAutoRule(autoFor('fifth-run-penetrate', 's12-join'), unlocked('Character_Luca'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('sixth-run-missile', 's13-join'), unlocked('Character_Greta'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('seventh-run-drone', 's14-join'), unlocked('Character_Elaina'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('third-run-launch', 's10-join'), unlocked('character_3'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('eighth-run-shockwave', 's15-join'), unlocked('Character_Otto'))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(autoFor('ninth-run-melee', 's16-join'), unlocked('Character_Seraphina'))).toMatchObject({ state: 'unmet' })
+  })
+
+  it('counts the six implemented officers without treating shockwave or melee as implemented', () => {
+    const rule = FLOW_STAGES.find((stage) => stage.id === 'final')!.checks.find((check) => check.id === 's17-characters')!.auto!
+    const implemented = ['Character_Seraphina', 'Character_Vera', 'Character_Rayne', 'Character_Luca', 'Character_Greta', 'Character_Elaina']
+    const unlocked = (ids: string[]) => flowResponse({
+      progress: { ...flowResponse().progress!, unlockedCharacters: ids, unlockedCharacterCount: ids.length },
+    })
+
+    expect(evaluateAutoRule(rule, unlocked(implemented))).toMatchObject({ state: 'met' })
+    expect(evaluateAutoRule(rule, unlocked(implemented.slice(0, 5)))).toMatchObject({ state: 'unmet' })
+  })
+
+  it('keeps the checklist aligned with the latest menu, pricing, and flow blockers', () => {
+    const stage = (id: string) => FLOW_STAGES.find((item) => item.id === id)!
+    const check = (stageId: string, checkId: string) => stage(stageId).checks.find((item) => item.id === checkId)!
+
+    expect(stage('launch').steps.join('\n')).toContain('demo-v2')
+    expect(stage('launch').steps.join('\n')).toContain('长按 Q 3 秒')
+    expect(check('first-combat', 's06-checkpoint').label).toContain('5')
+    expect(check('first-failure-normal', 's08-pricing').label).toContain('100')
+    expect(stage('eighth-run-shockwave').note).toContain('Character_Otto')
+    expect(stage('eighth-run-shockwave').note).toContain('6 名副官')
+    expect(stage('ninth-run-melee').note).toContain('preview_melee_join')
+    expect(check('third-run-launch', 's10-mode-timing').label).toContain('结算')
+  })
+
+  it('keeps check ids unique across the checklist', () => {
+    const ids = FLOW_STAGES.flatMap((stage) => stage.checks.map((check) => check.id))
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('counts manual and automatic statuses separately', () => {
@@ -134,7 +162,7 @@ describe('flow test model', () => {
 
     expect(report).toContain('# 主线流程测试报告')
     expect(report).toContain('工具版本：0.6.121')
-    expect(report).toContain('流程段：demo_free')
+    expect(report).toContain('流程段：demo_v2_free')
     expect(report).toContain('已解锁副官：3')
     expect(report).toContain('失败（人工） — 登录界面与开始游戏入口正常')
     expect(report).toContain('备注：Steam 名称没有带出来')

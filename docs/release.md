@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.145
+./scripts/package.ps1 -Version 0.6.146
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.145-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.145-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.146-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.146-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.145",
+  "version": "0.6.146",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.145-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.146-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.144",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.144-to-0.6.145-win-x64.delta.zip",
+      "fromVersion": "0.6.145",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.145-to-0.6.146-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.145
-git push origin v0.6.145
+git tag v0.6.146
+git push origin v0.6.146
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,14 @@ git push origin v0.6.145
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.146
+
+- 按最新游戏源码与飞书思维笔记更新「流程测试 → 主线流程」清单：主菜单选项默认隐藏、长按 Q 3 秒显示，正式默认勾选，完成档与自动重置默认不勾选；Demo 主入口改为 `demo-v2`，完成档使用独立 `CompletedFlow/PlayerFlow/slot_*` 目录。
+- 对齐流程实现：首波胜利先发金币并只生成新站点，新站点接轨后才生成两个战车箱；正式普通层每层 +5 源液；`preview_second` 入段保底 10、选关 1→2 与炮弹副官 1→2 各 5 源液、选关 2→3 为 100 源液；`preview_projectile_join` 入段保底 20、遗物候选升级 20 源液，无尽/排行榜改为该段指定对局结算时解锁。
+- 副官自动核对改用最新 `Character_*` 存档 id 并保留旧档 `character_N` 兼容：`Character_Vera`（连锁）、`Character_Rayne`（抛射）、`Character_Luca`（穿透）、`Character_Greta`（导弹）、`Character_Elaina`（无人机）、`Character_Otto`（冲击波，未接入）。
+- 最新正式模式实际为 6 名副官（炮弹、连锁、抛射、穿透、导弹、无人机）、12 项全局升级；冲击波（`Character_Otto` / `preview_shockwave_join`）、近战副官、「开局 BUFF / 基础升级」与真实排行榜展示仍为阻塞项。原 `shockwave_*` 命名升级与行前宝箱归属无人机 `Character_Elaina`。
+- 测试：.NET 784、desktop vitest 77、node:test 10；Release 构建 0 警告。
 
 ### 0.6.145
 
