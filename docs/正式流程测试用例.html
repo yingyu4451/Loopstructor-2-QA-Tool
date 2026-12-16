@@ -4,67 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0c131b">
+<meta name="theme-color" content="#0d131a">
 <title>正式流程测试 · Todo</title>
 <style>
   :root {
-    --bg: #0c131b;
-    --panel: #121d28;
-    --panel-2: #0f1821;
-    --panel-3: #182838;
-    --panel-4: #203449;
-    --line: #243748;
-    --line-soft: #1c2c3a;
-    --line-strong: #36546c;
-    --text: #dce8f0;
-    --text-soft: #c1d2df;
-    --muted: #92a8b9;
-    --faint: #70879a;
-    --accent: #66c0f4;
-    --accent-strong: #3d9dd6;
-    --focus: #a5d8ff;
-    --pass: #8ed08a;
-    --fail: #f08a83;
-    --blocked: #e6b765;
-    --todo: #8fa6b7;
-    --radius: 6px;
-    --radius-sm: 4px;
-    --shadow: 0 18px 48px rgba(0, 0, 0, .45);
-    --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-    --sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-    --topbar-h: 0px;
+    --bg: #0d131a;
+    --surface: #17222d;
+    --surface-2: #111a23;
+    --field: #0c141c;
+    --surface-3: #1f2f3e;
+    --surface-4: #2a3f53;
+    --line: #263748;
+    --line-soft: #1e2d3c;
+    --line-strong: #3c556d;
+    --text: #f2f6fa;
+    --text-2: #c7d6e3;
+    --muted: #9bafc2;
+    --faint: #8aa0b4;
+    --accent: #ff9b4e;
+    --accent-strong: #ffb36d;
+    --accent-ink: #231508;
+    --focus: #ffd18a;
+    --pass: #63d6a3;
+    --fail: #ff8080;
+    --blocked: #ffd166;
+    --todo: #a8bccf;
+    --r-lg: 16px;
+    --r-md: 11px;
+    --r-sm: 8px;
+    --display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --body: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
+    --shadow: 0 24px 64px rgba(0, 0, 0, .42);
   }
 
   *, *::before, *::after { box-sizing: border-box; }
-  html {
-    color-scheme: dark;
-    scroll-behavior: smooth;
-    scroll-padding-top: calc(var(--topbar-h) + 14px);
-  }
+  html { color-scheme: dark; height: 100%; }
   body {
     margin: 0;
     min-width: 320px;
+    min-height: 100%;
     color: var(--text);
     background:
-      radial-gradient(1100px 420px at 12% -12%, rgba(102, 192, 244, .08), transparent 62%),
+      radial-gradient(1000px 520px at 8% -10%, rgba(255, 155, 78, .10), transparent 60%),
+      radial-gradient(900px 500px at 96% -8%, rgba(107, 199, 255, .07), transparent 58%),
       var(--bg);
-    font-family: var(--sans);
-    font-size: 13px;
+    background-attachment: fixed;
+    font-family: var(--body);
+    font-size: 14px;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  ::selection { background: rgba(102, 192, 244, .26); color: #fff; }
+  body.modal-open { overflow: hidden; }
+  body:focus { outline: none; }
+  ::selection { background: rgba(255, 155, 78, .28); color: #fff; }
   button, input, select, textarea { font: inherit; }
-  button { color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: rgba(102, 192, 244, .16); }
-  button, label { -webkit-tap-highlight-color: rgba(102, 192, 244, .16); }
-  a { color: var(--accent); }
+  button { color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: rgba(255, 155, 78, .16); }
+  label { -webkit-tap-highlight-color: rgba(255, 155, 78, .16); }
   [hidden] { display: none !important; }
+  h1, h2, h3, p { margin-top: 0; }
+  svg { display: block; }
 
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: 4px;
   }
 
   .sr-only {
@@ -82,12 +86,12 @@
   .skip-link {
     position: fixed;
     left: 12px;
-    top: -56px;
-    z-index: 90;
+    top: -60px;
+    z-index: 200;
     padding: 9px 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: 3px;
-    background: #1c3042;
+    border: 1px solid var(--accent);
+    border-radius: 9px;
+    background: var(--surface-3);
     color: var(--text);
     font-size: 12.5px;
     text-decoration: none;
@@ -95,355 +99,309 @@
   }
   .skip-link:focus { top: 12px; }
 
-  .shell {
-    width: min(1380px, calc(100% - 48px));
+  /* ---------- app chrome ---------- */
+  .app { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .chrome { flex: 0 0 auto; border-bottom: 1px solid var(--line); background: rgba(13, 19, 26, .95); }
+
+  .appbar { padding: 14px 24px 8px; }
+  .appbar-inner, .runbar-inner, .tasks-view, .ref-shell {
+    width: 100%;
+    max-width: 1260px;
     margin-inline: auto;
   }
-
-  /* ---------- top bar ---------- */
-  .topbar {
-    position: relative;
-    z-index: 30;
-    border-bottom: 1px solid var(--line);
-    background: rgba(12, 19, 27, .96);
-  }
-  .topbar-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px 24px;
-    padding: 14px 0 10px;
-  }
-  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .sigil {
+  .appbar-inner { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 18px; }
+  .brand { display: flex; align-items: center; gap: 11px; flex: 0 0 auto; min-width: 0; }
+  .brand-mark {
     display: grid;
     place-items: center;
+    width: 38px;
+    height: 38px;
     flex: 0 0 auto;
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
-    background: linear-gradient(180deg, #1a2c3c, #101b26);
-    color: var(--accent);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+    border-radius: 11px;
+    background: linear-gradient(180deg, #ffb066, #f38b3c);
+    color: var(--accent-ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 14px rgba(255, 155, 78, .22);
   }
   .brand-text { min-width: 0; }
   .brand h1 {
     margin: 0;
-    font-size: 19px;
-    line-height: 1.3;
-    font-weight: 650;
+    font-family: var(--display);
+    font-size: 22px;
+    line-height: 1.2;
+    font-weight: 700;
     letter-spacing: .01em;
-    text-wrap: balance;
   }
-  .kicker {
-    margin: 2px 0 0;
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: .02em;
+  .scope {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 3px;
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.55;
+    white-space: nowrap;
   }
-  .top-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: 0 0 auto; }
+
+  .view-switch {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-2);
+  }
+  .view-tab {
+    padding: 7px 12px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+  }
+  .view-tab:hover { color: var(--text); background: #1a2a39; }
+  .view-tab[aria-selected="true"] {
+    color: var(--text);
+    background: #2a3e51;
+    border-color: #3e5a74;
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .view-tab:focus-visible { outline-offset: -2px; }
+
+  .app-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; flex: 0 0 auto; }
 
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    height: 34px;
-    padding: 0 13px;
-    border: 1px solid #3a5a76;
-    border-radius: var(--radius-sm);
-    background: #1c3042;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface-3);
     color: var(--text);
     font-size: 12.5px;
-    font-weight: 550;
+    font-weight: 600;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .08s ease;
   }
-  .btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
-  .btn:hover { background: #254058; border-color: #50799c; }
+  .btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
+  .btn:hover { background: var(--surface-4); border-color: #53718e; }
   .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; transform: none; }
   .btn-primary {
-    border-color: #69bdec;
-    background: linear-gradient(180deg, #4aa9df, #3186bd);
-    color: #05131e;
-    font-weight: 650;
+    border-color: #ffc48a;
+    background: linear-gradient(180deg, #ffb168, #f58e40);
+    color: var(--accent-ink);
+    font-weight: 700;
   }
-  .btn-primary:hover { border-color: #8ed2f8; background: linear-gradient(180deg, #66bff0, #3b97d0); }
-  .btn-danger { border-color: #643a45; background: #30222a; color: #e8b9bd; }
-  .btn-danger:hover { border-color: #8a5260; background: #3b2832; color: #ffd3d6; }
-  .btn-danger-solid { border-color: #d27272; background: #a94d4d; color: #fff; font-weight: 650; }
-  .btn-danger-solid:hover { border-color: #e98d8d; background: #bf5a5a; }
+  .btn-primary:hover { border-color: #ffd6ae; background: linear-gradient(180deg, #ffc083, #ff9e52); }
+  .btn-danger { border-color: #663b43; background: #3a252b; color: #ffb9b9; }
+  .btn-danger:hover { border-color: #8c4e57; background: #4b2d34; color: #ffd4d4; }
+  .btn-danger-solid { border-color: #e37b7b; background: #b94646; color: #fff; font-weight: 700; }
+  .btn-danger-solid:hover { border-color: #f09999; background: #ce5555; }
 
-  .progress-row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    padding: 4px 0 12px;
-  }
-  .readout { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
-  .completion-num {
+  .runbar { padding: 6px 24px 13px; }
+  .runbar-inner { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; }
+  .progress-cluster { flex: 1 1 300px; min-width: 230px; max-width: 460px; }
+  .progress-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; white-space: nowrap; }
+  .progress-title { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .progress-value {
     color: var(--accent);
-    font-family: var(--mono);
-    font-size: 30px;
+    font-family: var(--display);
+    font-size: 22px;
     line-height: 1;
-    font-weight: 600;
-    letter-spacing: -.03em;
+    font-weight: 700;
+    letter-spacing: -.01em;
     font-variant-numeric: tabular-nums;
   }
-  .completion-label { color: var(--muted); font-size: 11.5px; font-weight: 600; }
-  .completion-count {
-    color: var(--text-soft);
-    font-family: var(--mono);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
+  .progress-sub { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .progress-sub b { color: var(--text); font-weight: 600; }
+  .progress-meter {
+    height: 7px;
+    overflow: hidden;
+    border: 1px solid #2a3e51;
+    border-radius: 999px;
+    background: #203142;
   }
-  .tallies {
-    display: flex;
+  .progress-fill {
+    display: block;
+    width: 0%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ff8f3e, #ffc078);
+    transition: width .25s ease;
+  }
+
+  .count-strip { display: flex; align-items: center; flex-wrap: wrap; flex: 1 1 auto; gap: 6px; }
+  .count-chip {
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    padding-left: 16px;
-    border-left: 1px solid var(--line);
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface-2);
     color: var(--muted);
     font-size: 11.5px;
+    white-space: nowrap;
   }
-  .tally { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-  .tally i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
-  .tally b {
+  .count-chip i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--tone, var(--todo)); }
+  .count-chip b {
     color: var(--text);
-    font-family: var(--mono);
-    font-size: 11.5px;
-    font-weight: 600;
+    font-family: var(--display);
+    font-size: 12.5px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-  .tally.pass i { background: var(--pass); color: var(--pass); }
-  .tally.fail i { background: var(--fail); color: var(--fail); }
-  .tally.blocked i { background: var(--blocked); color: var(--blocked); }
-  .tally.todo i { background: var(--todo); color: var(--todo); }
+  .count-chip.pass { --tone: var(--pass); }
+  .count-chip.fail { --tone: var(--fail); }
+  .count-chip.blocked { --tone: var(--blocked); }
+  .count-chip.todo { --tone: var(--todo); }
 
-  .rail-wrap { flex: 1 1 280px; min-width: 220px; }
-  .rail { display: flex; align-items: stretch; gap: 7px; height: 20px; }
-  .rail-group { display: flex; flex: 1 1 0; gap: 2px; min-width: 0; }
-  .cell {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 20px;
-    padding: 0;
-    border: 1px solid #263b4e;
-    border-radius: 2px;
-    background: #152432;
-    cursor: pointer;
-    transition: background-color .12s ease, border-color .12s ease, transform .12s ease;
-  }
-  .cell:hover { border-color: #8ab4d3; transform: scaleY(1.16); }
-  .cell[data-state="pass"] { border-color: var(--pass); background: rgba(142, 208, 138, .78); }
-  .cell[data-state="fail"] { border-color: var(--fail); background: rgba(240, 138, 131, .82); }
-  .cell[data-state="blocked"] { border-color: var(--blocked); background: rgba(230, 183, 101, .82); }
-  .cell:focus-visible { outline-offset: 1px; }
-
-  /* ---------- layout ---------- */
-  .workspace {
-    display: grid;
-    grid-template-columns: 264px minmax(0, 1fr);
-    align-items: start;
-    gap: 24px;
-    padding: 20px 0 64px;
-  }
-  .sidebar { min-width: 0; }
-
-  .side-block {
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--panel);
-    overflow: hidden;
-  }
-  .side-block + .side-block { margin-top: 12px; }
-  .side-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 11px 12px 8px;
-  }
-  .side-head h2 { margin: 0; color: var(--text); font-size: 12.5px; font-weight: 650; letter-spacing: .01em; }
-  .side-sub, .save-indicator {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  .save-indicator.is-saved { color: var(--pass); }
-  .save-indicator.is-error { color: var(--fail); }
-
-  .module-nav { display: flex; flex-direction: column; gap: 1px; padding: 0 6px 7px; }
-  .module-item {
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr) auto;
+  .round-fields { display: flex; align-items: center; flex-wrap: wrap; flex: 0 1 auto; gap: 10px; margin-left: auto; }
+  .inline-field {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 6px 7px 7px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--muted);
-    text-align: left;
-    cursor: pointer;
-    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
-  }
-  .module-item:hover { background: #182a3b; color: var(--text); }
-  .module-item[aria-pressed="true"] { border-color: #355a76; background: #1a3246; color: var(--text); }
-  .module-item:focus-visible { outline-offset: -2px; }
-  .module-item-code {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--panel-2);
+    gap: 6px;
     color: var(--faint);
-    font-family: var(--mono);
     font-size: 11px;
-    font-weight: 600;
-  }
-  .module-item[aria-pressed="true"] .module-item-code { border-color: #4c7c9e; background: #244b65; color: #d9efff; }
-  .module-item-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .module-item-name {
-    overflow: hidden;
-    font-size: 11.5px;
-    line-height: 1.35;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .module-item-count {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  .module-item[aria-pressed="true"] .module-item-count { color: var(--accent); }
-
-  .mini-bar { display: flex; height: 4px; overflow: hidden; border-radius: 2px; background: #213447; }
-  .bar-seg { flex: 0 1 0; min-width: 0; height: 100%; }
-  .bar-seg.pass { background: var(--pass); }
-  .bar-seg.fail { background: var(--fail); }
-  .bar-seg.blocked { background: var(--blocked); }
-  .bar-seg.todo { background: #3a536b; }
-
-  .meta-block { padding-bottom: 10px; }
-  .side-field {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    padding: 0 12px;
-  }
-  .side-field + .side-field { margin-top: 7px; }
-  .side-field > span { color: var(--faint); font-size: 11px; white-space: nowrap; }
-  .side-field input {
-    width: 100%;
-    min-width: 0;
+  .inline-field input {
+    width: 118px;
     height: 30px;
-    padding: 0 8px;
+    padding: 0 9px;
     border: 1px solid var(--line);
-    border-radius: 3px;
-    background: var(--bg);
+    border-radius: 9px;
+    background: var(--field);
     color: var(--text);
     font-size: 12px;
   }
-  .side-field input::placeholder { color: #6d8396; }
-  .side-field input:hover { border-color: var(--line-strong); }
-  .side-field input:focus, .search-input:focus, .elixir-input:focus {
+  .inline-field input[type="date"] { width: 138px; }
+  .inline-field input::placeholder { color: #6d8295; }
+  .inline-field input:hover { border-color: var(--line-strong); }
+  .save-indicator { min-width: 46px; color: var(--faint); font-size: 11px; text-align: right; white-space: nowrap; }
+  .save-indicator.is-saved { color: var(--pass); }
+  .save-indicator.is-error { color: var(--fail); }
+
+  .inline-field input:focus,
+  .search-input:focus,
+  .select-field select:focus,
+  .field input:focus,
+  .field textarea:focus,
+  .elixir-input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(102, 192, 244, .2);
+    box-shadow: 0 0 0 3px rgba(255, 155, 78, .18);
   }
 
-  .content { min-width: 0; }
+  /* ---------- main views ---------- */
+  .main { position: relative; flex: 1; min-height: 0; }
+  .view { display: none; }
+  .view.is-active { display: block; }
 
-  /* ---------- toolbar ---------- */
-  .toolbar {
+  .tasks-view.is-active {
+    display: grid;
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+    gap: 18px;
+    height: 100%;
+    padding: 16px 24px 20px;
+    overflow: hidden;
+  }
+
+  /* ---------- list pane ---------- */
+  .list-pane {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--panel-2);
-    scroll-margin-top: calc(var(--topbar-h) + 14px);
+    border-radius: var(--r-lg);
+    background: var(--surface);
   }
-  .toolbar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
-  .search-box { position: relative; flex: 1 1 250px; min-width: 190px; }
+  .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 15px 18px 0; }
+  .list-head h2 { margin: 0; font-family: var(--display); font-size: 16px; font-weight: 700; letter-spacing: .01em; }
+  .list-count { color: var(--faint); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .list-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 11px 14px 13px;
+    border-bottom: 1px solid var(--line);
+    background: #131e28;
+  }
+  .search-box { position: relative; }
   .search-icon {
     position: absolute;
-    left: 10px;
+    left: 11px;
     top: 50%;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     color: var(--faint);
     pointer-events: none;
     transform: translateY(-50%);
   }
   .search-input {
     width: 100%;
-    height: 34px;
-    padding: 0 34px 0 32px;
+    height: 38px;
+    padding: 0 36px 0 34px;
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: #0b141c;
+    border-radius: 10px;
+    background: var(--field);
     color: var(--text);
     font-size: 12.5px;
   }
   .search-input::-webkit-search-cancel-button { display: none; }
-  .search-input::placeholder { color: #6e8598; }
-  .search-input:hover { border-color: var(--line-strong); }
+  .search-input::placeholder { color: #6e8497; }
   .search-clear {
     position: absolute;
-    right: 5px;
+    right: 6px;
     top: 50%;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
-    background: #22374a;
-    color: var(--muted);
+    border-radius: 7px;
+    background: #233647;
+    color: var(--text-2);
     cursor: pointer;
     transform: translateY(-50%);
   }
-  .search-clear:hover { background: #2e4b63; color: var(--text); }
-  .search-clear svg { width: 11px; height: 11px; }
+  .search-clear:hover { background: #304a61; }
+  .search-clear svg { width: 12px; height: 12px; }
 
-  .control-label { color: var(--faint); font-size: 11px; white-space: nowrap; }
-  .priority-group { display: inline-flex; align-items: center; gap: 6px; }
-  .segment {
-    display: inline-flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    background: #0b141c;
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 1px;
+    scrollbar-width: none;
   }
-  .filter-chip {
+  .status-row::-webkit-scrollbar { display: none; }
+  .status-tab {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 26px;
-    padding: 0 8px;
+    height: 28px;
+    padding: 0 9px;
     border: 1px solid transparent;
-    border-radius: 3px;
+    border-radius: 999px;
     background: transparent;
     color: var(--muted);
     font-size: 11.5px;
@@ -451,736 +409,673 @@
     cursor: pointer;
     transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   }
-  .filter-chip b {
+  .status-tab i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--tone, var(--todo)); }
+  .status-tab b {
     color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    font-weight: 500;
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .filter-chip:hover { background: #162839; color: var(--text); }
-  .filter-chip[aria-pressed="true"] { border-color: #3d607d; background: #223c52; color: var(--text); }
-  .filter-chip[aria-pressed="true"] b { color: var(--accent); }
-  .filter-chip:focus-visible { outline-offset: -1px; }
+  .status-tab[data-filter-status="pass"] { --tone: var(--pass); }
+  .status-tab[data-filter-status="fail"] { --tone: var(--fail); }
+  .status-tab[data-filter-status="blocked"] { --tone: var(--blocked); }
+  .status-tab[data-filter-status="todo"] { --tone: var(--todo); }
+  .status-tab:hover { background: #1b2b3a; color: var(--text); }
+  .status-tab[aria-pressed="true"] { background: #293e52; border-color: #3f5d79; color: var(--text); }
+  .status-tab[aria-pressed="true"] b { color: var(--accent); }
+  .status-tab:focus-visible { outline-offset: -1px; }
 
-  .mobile-module { display: none; align-items: center; gap: 6px; color: var(--faint); font-size: 11px; }
-  .mobile-module select {
-    max-width: 170px;
+  .filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 9px; }
+  .select-field { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .select-field select {
+    max-width: 160px;
     height: 30px;
-    padding: 0 6px;
-    border: 1px solid var(--line-strong);
-    border-radius: 3px;
-    background: #132535;
+    padding: 0 7px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #192a3a;
     color: var(--text);
     font-size: 11.5px;
   }
+  .priority-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .mini-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+  .mini-btn {
+    height: 24px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .12s ease, color .12s ease;
+  }
+  .mini-btn:hover { color: var(--text); background: #1b2b3a; }
+  .mini-btn[aria-pressed="true"] { background: #2a3e52; color: var(--text); }
+  .mini-btn:focus-visible { outline-offset: -1px; }
   .clear-filters {
     height: 28px;
     margin-left: auto;
-    padding: 0 9px;
-    border: 1px solid #4a3a2c;
-    border-radius: 3px;
-    background: #2b241c;
-    color: #e2c493;
+    padding: 0 8px;
+    border: 1px solid #55423a;
+    border-radius: 8px;
+    background: #2b211d;
+    color: #f0c3a7;
     font-size: 11px;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color .12s ease, border-color .12s ease;
   }
-  .clear-filters:hover { border-color: #6c5338; background: #3a2f23; }
-  .filters-row { justify-content: space-between; }
-  .status-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  .status-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 9px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: #142331;
-    color: var(--muted);
-    font-size: 11.5px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
-  }
-  .status-chip i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: currentColor; opacity: .7; }
-  .status-chip[data-filter-status="pass"] i { background: var(--pass); opacity: 1; }
-  .status-chip[data-filter-status="fail"] i { background: var(--fail); opacity: 1; }
-  .status-chip[data-filter-status="blocked"] i { background: var(--blocked); opacity: 1; }
-  .status-chip[data-filter-status="todo"] i { background: var(--todo); opacity: 1; }
-  .status-chip b {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10.5px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-  .status-chip:hover { border-color: var(--line-strong); background: #192c3d; color: var(--text); }
-  .status-chip[aria-pressed="true"] { border-color: #477493; background: #19344a; color: var(--accent); }
-  .status-chip[aria-pressed="true"] b { color: var(--accent); }
-  .status-chip:focus-visible { outline-offset: -1px; }
-  .result-count { color: var(--faint); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .clear-filters:hover { background: #3a2c25; border-color: #7a5b49; }
 
-  /* ---------- case groups ---------- */
-  .groups { display: flex; flex-direction: column; gap: 22px; margin-top: 18px; }
-  .group { min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 14px); }
-  .group-head {
+  .list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 8px 14px;
+    scrollbar-width: thin;
+    scrollbar-color: #3d566d transparent;
+  }
+  .module-group { min-width: 0; }
+  .module-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 0 2px 8px;
-    border-bottom: 1px solid var(--line-strong);
+    gap: 8px;
+    margin: 0 0 2px;
+    padding: 12px 8px 8px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--surface);
   }
-  .group-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .module-letter {
+  .module-code {
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--panel-3);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 600;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: #22394e;
+    color: #b8dcf5;
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 700;
   }
-  .group-title h2 {
-    margin: 0;
-    font-size: 14.5px;
-    line-height: 1.4;
-    font-weight: 650;
-    letter-spacing: .01em;
-    text-wrap: balance;
-  }
-  .group-progress { display: flex; align-items: center; flex: 0 0 auto; gap: 10px; }
-  .group-count {
-    color: var(--muted);
-    font-family: var(--mono);
-    font-size: 10.5px;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  .group-bar { width: 86px; }
-  .group-cases {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-top: 0;
-    border-radius: 0 0 var(--radius) var(--radius);
-    background: var(--panel);
-  }
-  .case {
-    position: relative;
+  .module-name { margin: 0; min-width: 0; color: var(--text); font-size: 12.5px; line-height: 1.35; font-weight: 650; }
+  .module-progress { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; margin-left: auto; }
+  .module-count { color: var(--faint); font-family: var(--display); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .module-bar { display: flex; width: 52px; height: 4px; overflow: hidden; border-radius: 999px; background: #263a4d; }
+  .bar-seg { display: block; flex: 0 1 0; min-width: 0; height: 100%; }
+  .bar-seg.pass { background: var(--pass); }
+  .bar-seg.fail { background: var(--fail); }
+  .bar-seg.blocked { background: var(--blocked); }
+  .bar-seg.todo { background: #4b637b; }
+
+  .task-row {
     display: grid;
-    grid-template-columns: 70px minmax(0, 1fr) 270px;
-    align-items: start;
-    gap: 14px;
-    padding: 13px 14px 13px 16px;
-    border-bottom: 1px solid var(--line-soft);
-    content-visibility: auto;
-    contain-intrinsic-size: auto 72px;
-    transition: background-color .14s ease;
-  }
-  .case:last-child { border-bottom: 0; }
-  .case::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 12px;
-    bottom: 12px;
-    width: 2px;
-    border-radius: 1px;
+    grid-template-columns: 28px minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 9px 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
     background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 60px;
+    scroll-margin-top: 44px;
+    scroll-margin-bottom: 8px;
+    transition: background-color .12s ease, border-color .12s ease;
   }
-  .case[data-status="pass"]::before { background: var(--pass); }
-  .case[data-status="fail"]::before { background: var(--fail); }
-  .case[data-status="blocked"]::before { background: var(--blocked); }
-  .case:hover { background: rgba(38, 63, 84, .22); }
-  .case::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background: rgba(102, 192, 244, .2);
-    opacity: 0;
+  .task-row:hover { background: #1c2c3b; }
+  .task-row[aria-current="true"] { background: #22364a; border-color: #3d5d7a; }
+  .task-row:focus-visible { outline-offset: -2px; }
+  .row-state-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(168, 188, 207, .10);
+    color: var(--todo);
   }
-  .case > * { position: relative; z-index: 1; }
-  .case.is-flash::after { animation: case-flash 1.3s ease-out; }
-  .case:focus-visible { outline-offset: -2px; border-radius: 2px; }
-  @keyframes case-flash {
-    0% { opacity: 1; }
-    100% { opacity: 0; }
-  }
-  .case-id { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding-top: 1px; }
-  .case-code {
+  .row-state-icon svg { width: 18px; height: 18px; }
+  .task-row[data-state="pass"] .row-state-icon { color: var(--pass); background: rgba(99, 214, 163, .13); }
+  .task-row[data-state="fail"] .row-state-icon { color: var(--fail); background: rgba(255, 128, 128, .13); }
+  .task-row[data-state="blocked"] .row-state-icon { color: var(--blocked); background: rgba(255, 209, 102, .12); }
+  .row-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .row-top { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .row-id {
+    flex: 0 0 auto;
     color: var(--faint);
-    font-family: var(--mono);
-    font-size: 14px;
-    line-height: 1.2;
-    font-weight: 600;
-    letter-spacing: -.01em;
-    font-variant-numeric: tabular-nums;
+    font-family: var(--display);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .02em;
   }
-  .case[data-status="pass"] .case-code { color: var(--pass); }
-  .case[data-status="fail"] .case-code { color: var(--fail); }
-  .case[data-status="blocked"] .case-code { color: var(--blocked); }
-  .pri {
+  .task-row[aria-current="true"] .row-id { color: var(--accent); }
+  .row-title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.45;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .task-row:hover .row-title { color: var(--text); }
+  .row-meta { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .pri-tag {
     display: inline-flex;
     align-items: center;
     height: 18px;
     padding: 0 5px;
-    border: 1px solid #3a5269;
-    border-radius: 3px;
-    background: #1d3144;
-    color: #a9d5f3;
-    font-family: var(--mono);
-    font-size: 9.5px;
+    border: 1px solid #4a4035;
+    border-radius: 5px;
+    background: #2a2119;
+    color: #ffc28d;
+    font-family: var(--display);
+    font-size: 10px;
     line-height: 1;
-    font-weight: 600;
+    font-weight: 700;
   }
-  .pri.pri-p1 { border-color: #2a4052; background: #172632; color: #8fa5b6; }
-  .case-main { min-width: 0; }
-  .case-op {
-    margin: 0 0 4px;
-    color: var(--text);
-    font-size: 13.5px;
-    line-height: 1.55;
-    font-weight: 650;
-    letter-spacing: .002em;
-    overflow-wrap: anywhere;
-    text-wrap: pretty;
-  }
-  .case-expected {
+  .pri-tag.pri-p1 { border-color: #2f4355; background: #162532; color: #9bb2c6; }
+  .row-status-text { font-size: 11px; color: var(--todo); }
+  .row-status-text.state-pass { color: var(--pass); }
+  .row-status-text.state-fail { color: var(--fail); }
+  .row-status-text.state-blocked { color: var(--blocked); }
+  .row-note { display: inline-flex; align-items: center; gap: 4px; color: var(--faint); font-size: 10.5px; white-space: nowrap; }
+  .row-note::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .row-chevron { display: grid; place-items: center; color: var(--faint); }
+  .row-chevron svg { width: 14px; height: 14px; }
+  .task-row[aria-current="true"] .row-chevron { color: var(--accent); }
+
+  .list-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 38px 16px; color: var(--muted); text-align: center; }
+  .list-empty svg { width: 34px; height: 34px; color: var(--faint); }
+  .list-empty p { margin: 0; font-size: 13px; }
+
+  /* ---------- active task panel ---------- */
+  .task-pane { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .task-empty {
     display: flex;
-    gap: 7px;
-    margin: 0;
-    color: #a9bdcc;
-    font-size: 12.5px;
-    line-height: 1.65;
-    overflow-wrap: anywhere;
-  }
-  .exp-label {
-    flex: 0 0 auto;
-    color: var(--faint);
-    font-size: 10.5px;
-    line-height: 1.95;
-    font-weight: 600;
-    letter-spacing: .02em;
-  }
-  .case-expected > span:last-child { min-width: 0; }
-  .case-side { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-  .status-seg {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: #0b141c;
-  }
-  .state {
-    display: inline-flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    height: 32px;
-    padding: 0 3px;
-    border: 0;
-    border-left: 1px solid var(--line);
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color .12s ease, color .12s ease;
-  }
-  .state:first-child { border-left: 0; }
-  .state svg { width: 11px; height: 11px; flex: 0 0 auto; opacity: .7; }
-  .state:hover { background: #152838; color: var(--text); }
-  .state:focus-visible { outline-offset: -2px; }
-  .state[aria-pressed="true"] { box-shadow: inset 0 -2px 0 currentColor; }
-  .state[aria-pressed="true"] svg { opacity: 1; }
-  .state.todo[aria-pressed="true"] { background: rgba(143, 166, 183, .11); color: var(--todo); }
-  .state.pass[aria-pressed="true"] { background: rgba(142, 208, 138, .13); color: var(--pass); }
-  .state.fail[aria-pressed="true"] { background: rgba(240, 138, 131, .13); color: var(--fail); }
-  .state.blocked[aria-pressed="true"] { background: rgba(230, 183, 101, .13); color: var(--blocked); }
-
-  .record-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    background: #172938;
-    color: var(--muted);
-    font-size: 11px;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
-  }
-  .record-btn svg { width: 12px; height: 12px; flex: 0 0 auto; opacity: .82; }
-  .record-btn:hover { border-color: var(--line-strong); background: #20384c; color: var(--text); }
-  .record-btn .record-sub {
-    min-width: 0;
-    margin-left: auto;
-    padding-left: 6px;
-    overflow: hidden;
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: 10px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .record-btn.has-data { border-color: #304c63; color: #bad3e4; }
-  .record-btn.has-data svg { color: var(--accent); opacity: 1; }
-  .record-btn.has-data .record-sub { color: #8faac0; }
-
-  .empty {
-    margin: 18px 0 0;
-    padding: 24px 18px;
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
+    padding: 28px;
     border: 1px dashed var(--line-strong);
-    border-radius: var(--radius);
-    background: var(--panel-2);
+    border-radius: var(--r-lg);
+    background: var(--surface);
     color: var(--muted);
-    font-size: 12.5px;
     text-align: center;
   }
-  .empty p { margin: 0 0 12px; }
-  .empty .btn { height: 30px; }
+  .task-empty svg { width: 38px; height: 38px; color: var(--faint); }
+  .task-empty h2 { margin: 0; color: var(--text); font-family: var(--display); font-size: 18px; }
+  .task-empty p { margin: 0; font-size: 12.5px; }
 
-  .page-foot {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px 16px;
-    margin-top: 24px;
-    padding-top: 14px;
-    border-top: 1px solid var(--line-soft);
-    color: var(--faint);
-    font-size: 11px;
-    line-height: 1.6;
-  }
-  .page-foot .is-error { color: var(--fail); }
-
-  /* ---------- dialogs ---------- */
-  dialog { color: var(--text); }
-  dialog.sheet {
-    position: fixed;
-    inset: 0 0 0 auto;
-    width: min(560px, 100vw);
+  dialog.task-panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
     max-width: none;
-    height: 100vh;
-    height: 100dvh;
     max-height: none;
     margin: 0;
     padding: 0;
     overflow: hidden;
-    overscroll-behavior: contain;
-    border: 0;
-    border-left: 1px solid var(--line-strong);
-    background: var(--panel);
-    box-shadow: var(--shadow);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .22);
   }
-  dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-in .18s ease-out; }
-  dialog.sheet-wide { width: min(780px, 100vw); }
-  dialog.sheet::backdrop { background: rgba(3, 8, 13, .7); }
-  dialog.sheet-wide::backdrop { backdrop-filter: blur(2px); }
-  @keyframes sheet-in {
-    from { opacity: 0; transform: translateX(20px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-  .sheet-head {
+  dialog.task-panel[open] { display: flex; flex-direction: column; }
+  .panel-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: calc(18px + env(safe-area-inset-top, 0px)) 20px 14px;
-    border-bottom: 1px solid var(--line);
-    background: #162635;
+    flex: 0 0 auto;
+    gap: 12px;
+    padding: 15px 22px 0;
   }
-  .sheet-kicker {
-    margin: 0 0 4px;
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: .02em;
-  }
-  .sheet-head h2 { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 650; text-wrap: balance; }
-  .icon-btn {
+  .panel-crumb { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .crumb-tag {
     display: grid;
     place-items: center;
+    width: 24px;
+    height: 24px;
     flex: 0 0 auto;
+    border-radius: 7px;
+    background: #22394e;
+    color: #b8dcf5;
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  #panelCaseId { color: var(--accent); font-family: var(--display); font-weight: 700; letter-spacing: .02em; }
+  .crumb-sep { color: var(--faint); }
+  .panel-badges { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+  .tag-pri {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid #4a4035;
+    border-radius: 7px;
+    background: #2a2119;
+    color: #ffc28d;
+    font-family: var(--display);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .tag-pri.pri-p1 { border-color: #2f4355; background: #162532; color: #9bb2c6; }
+  .tag-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--todo);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .tag-status svg { width: 14px; height: 14px; }
+  .tag-status.state-pass { color: var(--pass); border-color: rgba(99, 214, 163, .38); background: rgba(99, 214, 163, .09); }
+  .tag-status.state-fail { color: var(--fail); border-color: rgba(255, 128, 128, .4); background: rgba(255, 128, 128, .09); }
+  .tag-status.state-blocked { color: var(--blocked); border-color: rgba(255, 209, 102, .36); background: rgba(255, 209, 102, .08); }
+  .panel-close {
+    display: none;
+    align-items: center;
+    justify-content: center;
     width: 34px;
     height: 34px;
     padding: 0;
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
-    background: #1c3042;
+    border-radius: 10px;
+    background: var(--surface-3);
     color: var(--text);
     cursor: pointer;
-    transition: background-color .12s ease, border-color .12s ease;
   }
-  .icon-btn:hover { border-color: #5480a2; background: #284760; }
-  .icon-btn svg { width: 14px; height: 14px; }
-  .sheet-body {
+  .panel-close:hover { background: var(--surface-4); }
+  .panel-close svg { width: 14px; height: 14px; }
+
+  .panel-body {
     flex: 1;
     min-height: 0;
-    padding: 18px 20px 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: 10px 22px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: #3d566d transparent;
   }
-  .sheet-foot {
+  .task-title {
+    margin: 0;
+    max-width: 30em;
+    color: var(--text);
+    font-family: var(--display);
+    font-size: 26px;
+    line-height: 1.35;
+    font-weight: 700;
+    letter-spacing: .005em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .task-title:focus { outline: none; }
+  .expected-card {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-2);
+  }
+  .field-label { display: block; margin: 0 0 6px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .01em; }
+  .expected-card p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+  .result-section { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+  .result-section legend { padding: 0; margin-bottom: 8px; }
+  .result-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .result-btn {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--line);
-    background: var(--panel-2);
-  }
-  .sheet-foot .btn { height: 34px; }
-  .save-state { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11px; }
-  .save-state svg { width: 12px; height: 12px; }
-  .save-state.is-saved { color: var(--pass); }
-
-  .record-op { margin: 0 0 8px; color: var(--text); font-size: 14px; line-height: 1.65; font-weight: 650; overflow-wrap: anywhere; }
-  .record-expected {
-    display: flex;
-    gap: 8px;
-    margin: 0 0 18px;
-    padding: 10px 12px;
-    border-left: 2px solid #3a6483;
-    border-radius: 0 4px 4px 0;
-    background: var(--panel-2);
-    color: #b5c8d6;
-    font-size: 12.5px;
-    line-height: 1.7;
-  }
-  .record-expected > span { flex: 0 0 auto; color: var(--faint); font-size: 11px; line-height: 2; font-weight: 600; }
-  .record-expected p { margin: 0; min-width: 0; }
-  .form-block { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
-  .form-block legend, .field > span {
-    display: block;
-    margin: 0 0 6px;
-    padding: 0;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: .01em;
-  }
-  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
-  .field { display: flex; flex-direction: column; min-width: 0; }
-  .field input, .field textarea {
-    width: 100%;
-    min-width: 0;
-    padding: 7px 9px;
+    justify-content: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 6px;
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    font-size: 12.5px;
-    line-height: 1.6;
-  }
-  .field input { height: 34px; padding-top: 0; padding-bottom: 0; }
-  .field textarea { min-height: 120px; max-height: 340px; resize: vertical; }
-  .field input::placeholder, .field textarea::placeholder { color: #6d8396; }
-  .field input:hover, .field textarea:hover { border-color: var(--line-strong); }
-  .field input:focus, .field textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(102, 192, 244, .2);
-  }
-  .form-hint { margin: 9px 0 0; color: #d2ad72; font-size: 11px; line-height: 1.65; }
-  .record-seg .state { height: 36px; font-size: 12px; }
-
-  .tabs {
-    display: flex;
-    flex: 0 0 auto;
-    gap: 2px;
-    padding: 0 14px;
-    overflow-x: auto;
-    border-bottom: 1px solid var(--line);
-    background: var(--panel-2);
-  }
-  .tab {
-    position: relative;
-    height: 40px;
-    padding: 0 12px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
+    border-radius: 10px;
+    background: #14202b;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   }
-  .tab:hover { background: #172839; color: var(--text); }
-  .tab[aria-selected="true"] { border-bottom-color: var(--accent); background: #172839; color: var(--text); }
-  .tab:focus-visible { outline-offset: -3px; }
-
-  .ref-section h3 {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin: 22px 0 9px;
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 650;
-  }
-  .ref-section h3:first-child { margin-top: 0; }
-  .ref-count { color: var(--faint); font-family: var(--mono); font-size: 10.5px; font-weight: 400; }
-  .table-scroll {
-    overflow-x: auto;
-    overscroll-behavior: contain;
+  .result-btn svg { width: 17px; height: 17px; flex: 0 0 auto; }
+  .result-btn:hover { background: #1d2e3e; border-color: var(--line-strong); color: var(--text); }
+  .result-btn:focus-visible { outline-offset: 2px; }
+  .result-btn.todo[aria-pressed="true"] { background: #2a3d50; border-color: #6f8aa3; color: #e9f2fa; }
+  .result-btn.pass[aria-pressed="true"] { background: rgba(99, 214, 163, .16); border-color: var(--pass); color: #c2f3de; }
+  .result-btn.fail[aria-pressed="true"] { background: rgba(255, 128, 128, .15); border-color: var(--fail); color: #ffc6c6; }
+  .result-btn.blocked[aria-pressed="true"] { background: rgba(255, 209, 102, .14); border-color: var(--blocked); color: #ffe4ab; }
+  .result-hint { margin: 8px 0 0; color: var(--blocked); font-size: 11.5px; line-height: 1.6; }
+  .record-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .field { display: flex; flex-direction: column; min-width: 0; }
+  .field > span { display: block; }
+  .field input, .field textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--panel-2);
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--text);
+    font-family: var(--body);
+    font-size: 12.5px;
+    line-height: 1.65;
   }
-  .ref-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.65; }
-  .ref-table.routes { min-width: 520px; }
-  .ref-table.saves { min-width: 460px; }
-  .ref-table.officers { min-width: 620px; }
-  .ref-table.elixir { min-width: 590px; }
-  .ref-table th {
-    padding: 9px 11px;
+  .field input { height: 38px; padding-top: 0; padding-bottom: 0; }
+  .field textarea { min-height: 126px; max-height: 360px; resize: vertical; }
+  .field input::placeholder, .field textarea::placeholder { color: #6e8497; }
+  .field input:hover, .field textarea:hover { border-color: var(--line-strong); }
+  .field-note { margin-top: 12px; }
+
+  .panel-foot {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface-3);
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+  }
+  .nav-btn svg { width: 13px; height: 13px; }
+  .nav-btn:hover { background: var(--surface-4); color: var(--text); }
+  .nav-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .panel-pos {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--faint);
+    font-size: 11.5px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .panel-foot .btn-primary { height: 36px; }
+
+  /* ---------- reference views ---------- */
+  .ref-view.is-active {
+    display: block;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px 24px 36px;
+    scrollbar-width: thin;
+    scrollbar-color: #3d566d transparent;
+  }
+  .ref-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 16px; }
+  .ref-head h2 { margin: 0; font-family: var(--display); font-size: 24px; line-height: 1.25; font-weight: 700; }
+  .ref-head p { margin: 0; color: var(--faint); font-size: 12px; }
+  .ref-grid { display: grid; gap: 16px; align-items: start; }
+  .routes-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
+  .config-grid { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
+  .ref-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .ref-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 15px 18px 11px; }
+  .ref-card h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 650; }
+  .ref-count { color: var(--faint); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.65; }
+  .data-table.routes { min-width: 480px; }
+  .data-table.saves { min-width: 400px; }
+  .data-table.officers { min-width: 560px; }
+  .data-table.elixir { min-width: 530px; }
+  .data-table th {
+    padding: 9px 14px;
     border-bottom: 1px solid var(--line);
-    background: #162534;
-    color: var(--muted);
-    font-size: 10.5px;
+    background: #131e28;
+    color: var(--faint);
+    font-size: 11px;
     font-weight: 600;
     text-align: left;
     white-space: nowrap;
   }
-  .ref-table td {
-    padding: 9px 11px;
+  .data-table td {
+    padding: 10px 14px;
     border-bottom: 1px solid var(--line-soft);
-    color: #b8cbd9;
+    color: var(--text-2);
     vertical-align: top;
     overflow-wrap: anywhere;
   }
-  .ref-table tr:last-child td { border-bottom: 0; }
-  .ref-table td.strong { color: var(--text); font-weight: 600; }
-  .ref-table td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .ref-table .stage-cell {
-    background: rgba(22, 37, 52, .45);
-    color: var(--text);
-    font-weight: 600;
-    vertical-align: middle;
-    white-space: nowrap;
-  }
-  .ref-table .route-name { color: var(--text); font-weight: 600; min-width: 150px; }
-  .ref-table .code { color: var(--accent); font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
-  .table-note { margin: 9px 2px 0; color: var(--faint); font-size: 11.5px; line-height: 1.7; }
+  .data-table tr:last-child td { border-bottom: 0; }
+  .data-table td.strong { color: var(--text); font-weight: 600; }
+  .data-table td.code { color: #b8dcf5; font-family: var(--display); font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+  .data-table td.num { font-family: var(--display); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .data-table .stage-cell { background: #131e28; color: var(--text); font-weight: 600; white-space: nowrap; vertical-align: middle; }
+  .ref-note { margin: 0; padding: 11px 18px 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11.5px; line-height: 1.7; }
   .elixir-input {
-    width: 72px;
-    height: 30px;
-    padding: 0 7px;
+    width: 74px;
+    height: 32px;
+    padding: 0 8px;
     border: 1px solid var(--line-strong);
-    border-radius: 3px;
-    background: var(--bg);
+    border-radius: 8px;
+    background: var(--field);
     color: var(--text);
-    font-family: var(--mono);
-    font-size: 11.5px;
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 600;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .elixir-input::placeholder { color: #5f788c; }
-  .elixir-input:hover { border-color: #4b7394; }
-  .notes-list {
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--panel-2);
-    list-style: none;
-  }
-  .notes-list li {
-    position: relative;
-    padding: 11px 14px 11px 30px;
-    border-bottom: 1px solid var(--line-soft);
-    color: #b6c9d7;
-    font-size: 12.5px;
-    line-height: 1.75;
-  }
-  .notes-list li:last-child { border-bottom: 0; }
-  .notes-list li::before {
-    content: "";
-    position: absolute;
-    left: 14px;
-    top: 19px;
-    width: 5px;
-    height: 5px;
-    border: 1px solid var(--accent);
-    border-radius: 1px;
-  }
+  .elixir-input::placeholder { color: var(--faint); }
+  .elixir-input:hover { border-color: #53718e; }
 
-  dialog.modal-confirm {
+  .note-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .note-card { min-width: 0; padding: 18px 20px 19px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+  .note-card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+  .note-card p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+  .note-card p + p { margin-top: 8px; }
+  .source-line { margin: 16px 2px 0; color: var(--faint); font-size: 11.5px; }
+
+  /* ---------- dialogs and toast ---------- */
+  dialog.confirm-dialog {
     position: fixed;
     inset: 0;
-    width: min(430px, calc(100vw - 28px));
+    width: min(430px, calc(100% - 28px));
     max-width: none;
     margin: auto;
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: var(--panel);
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--text);
     box-shadow: var(--shadow);
   }
-  dialog.modal-confirm[open] { display: block; animation: modal-in .14s ease-out; }
-  dialog.modal-confirm::backdrop { background: rgba(3, 8, 13, .7); }
-  @keyframes modal-in {
+  dialog.confirm-dialog[open] { display: block; animation: dialog-pop .14s ease-out; }
+  dialog.confirm-dialog::backdrop { background: rgba(4, 8, 13, .7); backdrop-filter: blur(3px); }
+  .confirm-content { padding: 22px 22px 16px; }
+  .confirm-content h2 { margin: 0 0 8px; font-family: var(--display); font-size: 19px; font-weight: 700; }
+  .confirm-content p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.75; }
+  .confirm-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--surface-2); }
+
+  dialog.task-panel::backdrop { background: rgba(4, 8, 13, .72); backdrop-filter: blur(3px); }
+  @keyframes sheet-up {
+    from { opacity: 0; transform: translateY(26px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes dialog-pop {
     from { opacity: 0; transform: translateY(6px) scale(.985); }
     to { opacity: 1; transform: none; }
   }
-  .confirm-body { padding: 20px 20px 16px; }
-  .confirm-body h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
-  .confirm-body p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.75; }
-  .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel-2); }
 
   .toast {
     position: fixed;
     left: 50%;
-    bottom: 22px;
-    z-index: 80;
+    bottom: 24px;
+    z-index: 100;
     max-width: calc(100vw - 28px);
     margin: 0;
-    padding: 9px 14px;
-    border: 1px solid #3c5f7a;
+    padding: 10px 15px;
+    border: 1px solid #4c6073;
     border-left: 3px solid var(--accent);
-    border-radius: var(--radius-sm);
-    background: #162839;
+    border-radius: 10px;
+    background: #1b2b3a;
     color: var(--text);
     font-size: 12px;
     line-height: 1.5;
+    text-align: center;
     opacity: 0;
     pointer-events: none;
     transform: translate(-50%, 10px);
     transition: opacity .16s ease, transform .16s ease;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, .45);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .42);
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-  @media (min-width: 1000px) {
-    .topbar { position: sticky; top: 0; backdrop-filter: blur(12px); }
-    .sidebar {
-      position: sticky;
-      top: calc(var(--topbar-h) + 12px);
-      max-height: calc(100vh - var(--topbar-h) - 24px);
-      overflow-y: auto;
-      scrollbar-width: thin;
-      scrollbar-color: #314b62 transparent;
-      padding-right: 2px;
-    }
+  /* ---------- responsive ---------- */
+  @media (min-width: 960px) {
+    html, body { height: 100%; }
+    body { overflow: hidden; }
   }
 
-  @media (max-width: 1120px) {
-    .rail-wrap { display: none; }
-    .progress-row { justify-content: space-between; }
+  @media (max-width: 1180px) {
+    .appbar { padding: 12px 18px 7px; }
+    .runbar { padding: 5px 18px 11px; }
+    .appbar-inner { gap: 12px; }
+    .view-tab { padding: 7px 9px; font-size: 12px; }
+    .btn { padding: 0 10px; }
+    .tasks-view.is-active { padding: 14px 18px 18px; grid-template-columns: minmax(320px, 360px) minmax(0, 1fr); gap: 14px; }
+    .ref-view.is-active { padding: 18px 18px 30px; }
+    .inline-field input { width: 104px; }
+    .inline-field input[type="date"] { width: 126px; }
+    .routes-grid, .config-grid { grid-template-columns: minmax(0, 1fr); }
   }
 
-  @media (max-width: 999px) {
-    .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 0 52px; }
-    .sidebar .module-block { display: none; }
-    .side-block.meta-block {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 8px 12px;
-      padding: 0 12px 11px;
-    }
-    .meta-block .side-head { grid-column: 1 / -1; padding: 10px 0 1px; }
-    .meta-block .side-field { grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding: 0; }
-    .meta-block .side-field + .side-field { margin-top: 0; }
-    .mobile-module { display: inline-flex; }
-  }
+  @media (max-width: 959.98px) {
+    html, body { height: auto; }
+    body { overflow-x: hidden; overflow-y: auto; }
+    .app { display: block; height: auto; min-height: 100dvh; overflow: visible; }
+    .chrome { background: rgba(13, 19, 26, .96); }
+    .appbar { padding: 13px 14px 8px; }
+    .appbar-inner { gap: 10px 12px; align-items: center; }
+    .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+    .brand-text h1 { font-size: 20px; }
+    .scope { padding: 1px 7px; font-size: 10.5px; }
+    .app-actions { order: 2; flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-left: 0; }
+    .app-actions .btn { height: 36px; padding: 0 6px; gap: 5px; font-size: 11.5px; }
+    .view-switch { order: 3; flex: 1 1 100%; width: 100%; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+    .view-switch::-webkit-scrollbar { display: none; }
+    .view-tab { flex: 0 0 auto; padding: 7px 11px; font-size: 12px; }
+    .runbar { padding: 4px 14px 12px; }
+    .runbar-inner { gap: 9px 12px; }
+    .progress-cluster { flex: 1 1 100%; max-width: none; min-width: 0; }
+    .progress-value { font-size: 21px; }
+    .count-strip { flex: 1 1 100%; gap: 5px; }
+    .count-chip { height: 27px; padding: 0 8px; gap: 5px; font-size: 11px; }
+    .round-fields { flex: 1 1 100%; margin-left: 0; gap: 7px 8px; }
+    .inline-field { flex: 1 1 130px; min-width: 0; gap: 5px; font-size: 11px; }
+    .inline-field input { flex: 1; width: auto; min-width: 0; height: 32px; }
+    .inline-field input[type="date"] { flex: 1; width: auto; min-width: 118px; }
+    .save-indicator { flex: 1 1 100%; min-width: 0; margin-top: -2px; text-align: left; }
 
-  @media (max-width: 920px) {
-    .case {
-      grid-template-columns: 54px minmax(0, 1fr);
-      grid-template-areas:
-        "id main"
-        ". side";
-      gap: 10px 12px;
-      padding: 13px 12px 13px 14px;
-    }
-    .case-id { grid-area: id; }
-    .case-main { grid-area: main; }
-    .case-side { grid-area: side; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .case-side .status-seg { flex: 1 1 220px; max-width: 320px; }
-    .case-side .record-slot { flex: 1 1 140px; max-width: 210px; }
-  }
+    .main { overflow: visible; }
+    .tasks-view.is-active { display: block; height: auto; padding: 12px 14px 24px; overflow: visible; }
+    .list-pane { height: auto; min-height: 0; border-radius: 14px; }
+    .list-head { padding: 14px 16px 0; }
+    .list-tools { padding: 10px 12px 12px; }
+    .status-row { flex-wrap: wrap; overflow: visible; }
+    .list-scroll { flex: none; max-height: none; overflow: visible; padding: 0 6px 12px; }
+    .module-head { position: static; }
+    .task-pane { display: block; }
+    .task-empty { display: none !important; }
+    .ref-view.is-active { height: auto; overflow: visible; padding: 14px 14px 26px; }
+    .ref-head h2 { font-size: 21px; }
+    .ref-grid { grid-template-columns: minmax(0, 1fr); }
+    .note-grid { grid-template-columns: minmax(0, 1fr); }
 
-  @media (max-width: 700px) {
-    .shell { width: calc(100% - 28px); }
-    .topbar { position: relative; }
-    .topbar-inner { padding: 12px 0 10px; }
-    .sigil { width: 34px; height: 34px; }
-    .brand h1 { font-size: 17px; }
-    .kicker { font-size: 9.5px; }
-    .top-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-    .top-actions .btn { height: 36px; padding: 0 10px; font-size: 12px; }
-    .progress-row { gap: 8px 12px; padding: 2px 0 10px; }
-    .completion-num { font-size: 26px; }
-    .tallies {
+    dialog.task-panel {
+      position: fixed;
+      inset: auto 0 0 0;
       width: 100%;
-      gap: 5px 10px;
-      padding-top: 8px;
-      padding-left: 0;
-      border-top: 1px solid var(--line-soft);
-      border-left: 0;
-      font-size: 11px;
+      height: min(92dvh, 880px);
+      max-height: none;
+      margin: 0;
+      border: 0;
+      border-radius: 20px 20px 0 0;
+      box-shadow: 0 -22px 60px rgba(0, 0, 0, .55);
+      overflow: hidden;
     }
-    .toolbar { padding: 10px; }
-    .search-box { flex-basis: 100%; }
-    .clear-filters { margin-left: auto; }
-    .groups { gap: 18px; margin-top: 14px; }
-    .group-head { align-items: flex-start; flex-wrap: wrap; gap: 7px; }
-    .group-progress { width: 100%; justify-content: space-between; }
-    .group-bar { flex: 1; width: auto; }
-    .case {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "id" "main" "side";
-      gap: 8px;
-      padding: 12px 12px 14px 14px;
-    }
-    .case-id { flex-direction: row; align-items: center; gap: 8px; padding-top: 0; }
-    .case-code { font-size: 12px; }
-    .case-op { font-size: 13.5px; }
-    .case-expected { font-size: 12px; }
-    .case-side { flex-direction: column; align-items: stretch; gap: 7px; }
-    .case-side .status-seg, .case-side .record-slot { flex: none; max-width: none; }
-    .state { height: 36px; font-size: 11.5px; }
-    .record-btn { height: 32px; }
-    .page-foot { margin-top: 20px; }
-    dialog.sheet { width: 100vw; border-left: 0; }
-    .sheet-head { padding: calc(15px + env(safe-area-inset-top, 0px)) 14px 12px; }
-    .sheet-body { padding: 14px; }
-    .sheet-foot { padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
-    .tabs { padding: 0 6px; }
-    .form-grid { grid-template-columns: minmax(0, 1fr); }
+    dialog.task-panel:modal { display: flex; flex-direction: column; animation: sheet-up .2s ease-out; }
+    .panel-head { padding: 12px 16px 0; }
+    .panel-close { display: grid; place-items: center; }
+    .panel-body { padding: 8px 16px 16px; }
+    .task-title { font-size: 22px; }
+    .result-grid { gap: 6px; }
+    .result-btn { height: 44px; gap: 5px; font-size: 12px; }
+    .record-grid { gap: 10px; }
+    .panel-foot { flex-wrap: wrap; gap: 7px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+    .panel-foot .btn-primary { order: 5; flex: 1 1 100%; height: 42px; }
+    .nav-btn { height: 38px; }
+    .confirm-content { padding: 20px 18px 14px; }
+    .confirm-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  }
+
+  @media (min-width: 560px) and (max-width: 959.98px) {
+    .app-actions { flex: 0 0 auto; display: flex; flex-wrap: nowrap; margin-left: auto; gap: 7px; }
+    .app-actions .btn { padding: 0 11px; }
+    .save-indicator { flex: 0 0 auto; margin-top: 0; margin-left: auto; text-align: right; }
+  }
+
+  @media (max-width: 360px) {
+    .view-tab { padding: 7px 7px; font-size: 11.5px; }
   }
 
   @media (max-width: 420px) {
-    .side-block.meta-block { grid-template-columns: minmax(0, 1fr); }
-    .meta-block .side-field + .side-field { margin-top: 0; }
+    .app-actions .btn { font-size: 11px; }
+    .brand h1 { font-size: 19px; }
+    .result-btn { font-size: 11.5px; }
+    .record-grid { grid-template-columns: minmax(0, 1fr); }
+    .task-title { font-size: 21px; }
+    .note-card { padding: 16px 16px 17px; }
   }
 
   @media (pointer: coarse) {
-    .btn, .icon-btn, .cell { min-height: 36px; }
-    .cell { min-height: 20px; }
-    .state, .record-btn, .filter-chip, .status-chip, .module-item, .tab { min-height: 40px; }
+    .btn, .nav-btn { min-height: 40px; }
+    .search-input { height: 42px; }
+    .inline-field input { height: 36px; }
+    .result-btn { height: 46px; }
+    .elixir-input { height: 36px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1194,259 +1089,277 @@
   }
 </style>
 </head>
-<body>
+<body tabindex="-1">
 <a class="skip-link" href="#main">跳到用例清单</a>
 
-<header class="topbar" id="topbar">
-  <div class="shell topbar-inner">
-    <div class="brand">
-      <div class="sigil" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" focusable="false" aria-hidden="true">
-          <circle cx="5" cy="12" r="2.1" stroke="currentColor" stroke-width="1.4"/>
-          <circle cx="19" cy="6" r="2.1" stroke="currentColor" stroke-width="1.4"/>
-          <circle cx="19" cy="18" r="2.1" stroke="currentColor" stroke-width="1.4"/>
-          <path d="M7.1 11.2l9.8-4.3M7.1 12.8l9.8 4.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".6"/>
-        </svg>
-      </div>
-      <div class="brand-text">
-        <h1>正式流程测试</h1>
-        <p class="kicker">Loopstructor 2 · EA 正式线 · CS 18000</p>
-      </div>
-    </div>
-    <div class="top-actions">
-      <button type="button" class="btn" id="refBtn">
-        <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.8 2.7c1.9-.4 3.6 0 5.2 1.2 1.6-1.2 3.3-1.6 5.2-1.2v8.2c-1.9-.4-3.6 0-5.2 1.2-1.6-1.2-3.3-1.6-5.2-1.2V2.7zM7 3.9v8.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
-        参考数据
-      </button>
-      <button type="button" class="btn" id="copyBtn">
-        <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="4.2" y="4.2" width="7.3" height="7.3" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M9.4 4V2.9c0-.6-.4-1-1-1H2.9c-.6 0-1 .4-1 1v5.5c0 .6.4 1 1 1H4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-        复制报告
-      </button>
-      <button type="button" class="btn btn-primary" id="csvBtn">
-        <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.8v7.4M4.4 6.8L7 9.4l2.6-2.6M2.2 10.5v1.7h9.6v-1.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        导出 CSV
-      </button>
-      <button type="button" class="btn btn-danger" id="resetBtn">
-        <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.4 3.8h9.2M5.2 3.8V2.2h3.6v1.6M3.8 3.8l.6 7.9h5.2l.6-7.9M5.8 6v3.7M8.2 6v3.7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        清空记录
-      </button>
-    </div>
-  </div>
-  <div class="shell progress-row">
-    <div class="readout" aria-label="完成率">
-      <span class="completion-num" id="completionPct">0%</span>
-      <span class="completion-label">完成率</span>
-      <span class="completion-count" id="completionCount">0 / 74</span>
-    </div>
-    <div class="tallies" aria-label="测试结果统计">
-      <span class="tally pass"><i aria-hidden="true"></i>通过 <b id="statPass">0</b></span>
-      <span class="tally fail"><i aria-hidden="true"></i>失败 <b id="statFail">0</b></span>
-      <span class="tally blocked"><i aria-hidden="true"></i>阻塞 <b id="statBlocked">0</b></span>
-      <span class="tally todo"><i aria-hidden="true"></i>待测 <b id="statTodo">74</b></span>
-    </div>
-    <div class="rail-wrap" aria-label="全部用例进度">
-      <div class="rail" id="rail"></div>
-    </div>
-  </div>
-</header>
-
-<div class="shell workspace">
-  <aside class="sidebar" aria-label="模块进度与本轮信息">
-    <section class="side-block module-block" aria-labelledby="moduleNavTitle">
-      <div class="side-head">
-        <h2 id="moduleNavTitle">模块进度</h2>
-        <span class="side-sub" id="moduleSummary">0 / 74 完成</span>
-      </div>
-      <nav class="module-nav" id="moduleNav" aria-label="按模块筛选"></nav>
-    </section>
-    <section class="side-block meta-block" aria-labelledby="metaTitle">
-      <div class="side-head">
-        <h2 id="metaTitle">本轮信息</h2>
-        <span class="save-indicator" id="saveIndicator" title="记录保存在本机浏览器">自动保存</span>
-      </div>
-      <label class="side-field">
-        <span>测试人</span>
-        <input type="text" id="defaultTester" name="default-tester" autocomplete="off" spellcheck="false" placeholder="默认测试人">
-      </label>
-      <label class="side-field">
-        <span>日期</span>
-        <input type="date" id="defaultDate" name="default-date" autocomplete="off">
-      </label>
-    </section>
-  </aside>
-
-  <main class="content" id="main" tabindex="-1">
-    <section class="toolbar" aria-label="筛选与搜索">
-      <div class="toolbar-row">
-        <div class="search-box">
-          <label class="sr-only" for="searchInput">搜索用例</label>
-          <svg class="search-icon" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="4.1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12.2 12.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          <input type="search" class="search-input" id="searchInput" name="q" autocomplete="off" spellcheck="false" placeholder="搜索编号、操作、预期或记录…">
-          <button type="button" class="search-clear" id="searchClear" aria-label="清空搜索" title="清空搜索" hidden>
-            <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </button>
-        </div>
-        <div class="priority-group">
-          <span class="control-label" id="priorityLabel">优先级</span>
-          <div class="segment" role="group" aria-labelledby="priorityLabel">
-            <button type="button" class="filter-chip" data-filter-priority="all" aria-pressed="true">全部</button>
-            <button type="button" class="filter-chip" data-filter-priority="P0" aria-pressed="false">P0 <b data-priority-count="P0">59</b></button>
-            <button type="button" class="filter-chip" data-filter-priority="P1" aria-pressed="false">P1 <b data-priority-count="P1">15</b></button>
+<div class="app" id="app">
+  <header class="chrome">
+    <div class="appbar">
+      <div class="appbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" focusable="false" aria-hidden="true">
+              <path d="M5 11.6L9 15.5L17.2 6.7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>正式流程测试</h1>
+            <p class="scope" id="scopeText">EA 正式线 / CS 18000</p>
           </div>
         </div>
-        <label class="mobile-module">
-          <span>模块</span>
-          <select id="moduleSelect" name="module" autocomplete="off"></select>
-        </label>
-        <button type="button" class="clear-filters" id="clearFiltersBtn" hidden>清除筛选</button>
-      </div>
-      <div class="toolbar-row filters-row">
-        <div class="status-filters" id="statusFilters" role="group" aria-label="按测试结果筛选">
-          <button type="button" class="status-chip" data-filter-status="all" aria-pressed="true">全部 <b data-status-count="all">74</b></button>
-          <button type="button" class="status-chip" data-filter-status="todo" aria-pressed="false"><i aria-hidden="true"></i>待测 <b data-status-count="todo">74</b></button>
-          <button type="button" class="status-chip" data-filter-status="pass" aria-pressed="false"><i aria-hidden="true"></i>通过 <b data-status-count="pass">0</b></button>
-          <button type="button" class="status-chip" data-filter-status="fail" aria-pressed="false"><i aria-hidden="true"></i>失败 <b data-status-count="fail">0</b></button>
-          <button type="button" class="status-chip" data-filter-status="blocked" aria-pressed="false"><i aria-hidden="true"></i>阻塞 <b data-status-count="blocked">0</b></button>
+        <div class="view-switch" id="viewSwitch" role="tablist" aria-label="页面">
+          <button type="button" class="view-tab" id="tab-tasks" role="tab" aria-selected="true" aria-controls="view-tasks" data-view="tasks" tabindex="0">任务清单</button>
+          <button type="button" class="view-tab" id="tab-routes" role="tab" aria-selected="false" aria-controls="view-routes" data-view="routes" tabindex="-1">路线与存档</button>
+          <button type="button" class="view-tab" id="tab-config" role="tab" aria-selected="false" aria-controls="view-config" data-view="config" tabindex="-1">配置对照</button>
+          <button type="button" class="view-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="view-notes" data-view="notes" tabindex="-1">测试说明</button>
         </div>
-        <span class="result-count" id="resultCount" role="status" aria-live="polite">显示 74 / 74 条</span>
+        <div class="app-actions">
+          <button type="button" class="btn" id="copyReport">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="5" y="5" width="8.2" height="8.2" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.8 5V3.3c0-.7-.5-1.2-1.2-1.2H3.5c-.7 0-1.2.5-1.2 1.2v6.1c0 .7.5 1.2 1.2 1.2h1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+            复制报告
+          </button>
+          <button type="button" class="btn" id="exportCsv">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.2v8.2M5.1 7.6L8 10.5l2.9-2.9M2.6 12.3v1.9h10.8v-1.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            导出 CSV
+          </button>
+          <button type="button" class="btn btn-danger" id="resetRecords">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.8 4.4h10.4M5.8 4.4V2.7h4.4v1.7M4.5 4.4l.7 9h5.6l.7-9M6.7 6.8v4.3M9.3 6.8v4.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            清空记录
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="runbar">
+      <div class="runbar-inner">
+        <div class="progress-cluster">
+          <div class="progress-head">
+            <span class="progress-title">完成率</span>
+            <strong class="progress-value" id="completionPct">0%</strong>
+            <span class="progress-sub">完成 <b id="doneCount">0</b> / <span id="totalCount">74</span></span>
+          </div>
+          <div class="progress-meter" id="progressMeter" role="progressbar" aria-label="完成率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="progress-fill" id="progressFill"></span>
+          </div>
+        </div>
+        <div class="count-strip" aria-label="测试结果统计">
+          <span class="count-chip pass"><i aria-hidden="true"></i>通过 <b id="countPass">0</b></span>
+          <span class="count-chip fail"><i aria-hidden="true"></i>失败 <b id="countFail">0</b></span>
+          <span class="count-chip blocked"><i aria-hidden="true"></i>阻塞 <b id="countBlocked">0</b></span>
+          <span class="count-chip todo"><i aria-hidden="true"></i>待测 <b id="countTodo">74</b></span>
+        </div>
+        <div class="round-fields" aria-label="本轮测试信息">
+          <label class="inline-field">
+            <span>测试人</span>
+            <input type="text" id="roundTester" name="round-tester" autocomplete="off" spellcheck="false" placeholder="默认测试人">
+          </label>
+          <label class="inline-field">
+            <span>日期</span>
+            <input type="date" id="roundDate" name="round-date" autocomplete="off">
+          </label>
+          <span class="save-indicator" id="saveIndicator" title="记录保存在本机浏览器">自动保存</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main" id="main" tabindex="-1">
+    <section class="view tasks-view is-active" id="view-tasks" role="tabpanel" aria-labelledby="tab-tasks" data-view="tasks">
+      <section class="list-pane" aria-labelledby="listTitle">
+        <div class="list-head">
+          <h2 id="listTitle">用例清单</h2>
+          <span class="list-count" id="listCount">显示 74 / 74 条</span>
+        </div>
+        <div class="list-tools">
+          <div class="search-box">
+            <label class="sr-only" for="searchInput">搜索用例</label>
+            <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5l3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <input type="search" class="search-input" id="searchInput" name="q" autocomplete="off" spellcheck="false" placeholder="搜索编号、操作、预期或备注…">
+            <button type="button" class="search-clear" id="searchClear" aria-label="清空搜索" title="清空搜索" hidden>
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="status-row" id="statusTabs" role="group" aria-label="按测试结果筛选">
+            <button type="button" class="status-tab" data-filter-status="all" aria-pressed="true">全部 <b data-count-status="all">74</b></button>
+            <button type="button" class="status-tab" data-filter-status="todo" aria-pressed="false"><i aria-hidden="true"></i>待测 <b data-count-status="todo">74</b></button>
+            <button type="button" class="status-tab" data-filter-status="pass" aria-pressed="false"><i aria-hidden="true"></i>通过 <b data-count-status="pass">0</b></button>
+            <button type="button" class="status-tab" data-filter-status="fail" aria-pressed="false"><i aria-hidden="true"></i>失败 <b data-count-status="fail">0</b></button>
+            <button type="button" class="status-tab" data-filter-status="blocked" aria-pressed="false"><i aria-hidden="true"></i>阻塞 <b data-count-status="blocked">0</b></button>
+          </div>
+          <div class="filter-row">
+            <label class="select-field">
+              <span>模块</span>
+              <select id="moduleFilter" name="module" autocomplete="off"></select>
+            </label>
+            <div class="priority-filter">
+              <span id="priorityLabel">优先级</span>
+              <div class="mini-seg" role="group" aria-labelledby="priorityLabel">
+                <button type="button" class="mini-btn" data-filter-priority="all" aria-pressed="true">全部</button>
+                <button type="button" class="mini-btn" data-filter-priority="P0" aria-pressed="false">P0</button>
+                <button type="button" class="mini-btn" data-filter-priority="P1" aria-pressed="false">P1</button>
+              </div>
+            </div>
+            <button type="button" class="clear-filters" id="clearFilters" hidden>清除筛选</button>
+          </div>
+        </div>
+        <div class="list-scroll" id="listScroll">
+          <div id="taskGroups"></div>
+          <div class="list-empty" id="listEmpty" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.2 15.2L21 21M8.2 8.4l4.6 4.2M12.8 8.4l-4.6 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <p>没有匹配的用例</p>
+            <button type="button" class="btn" id="emptyClear">清除筛选</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="task-pane" aria-label="当前用例">
+        <div class="task-empty" id="taskEmpty" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="3.5" width="16" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 8h8M8 12h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <h2>没有匹配的用例</h2>
+          <p>调整筛选或搜索条件后再试。</p>
+        </div>
+
+        <dialog class="task-panel" id="taskPanel" aria-labelledby="taskTitle">
+          <div class="panel-head">
+            <div class="panel-crumb">
+              <span class="crumb-tag" id="panelModuleCode">A</span>
+              <span id="panelModuleName">主菜单与新档</span>
+              <span class="crumb-sep" aria-hidden="true">/</span>
+              <span id="panelCaseId">A01</span>
+            </div>
+            <div class="panel-badges">
+              <span class="tag-pri pri-p0" id="panelPriority">P0</span>
+              <span class="tag-status" id="panelStatus"></span>
+              <button type="button" class="panel-close" id="panelClose" aria-label="关闭当前用例" title="关闭">
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="panel-body" id="panelBody">
+            <h2 class="task-title" id="taskTitle" tabindex="-1"></h2>
+            <div class="expected-card">
+              <span class="field-label">预期结果</span>
+              <p id="taskExpected"></p>
+            </div>
+            <fieldset class="result-section">
+              <legend class="field-label">测试结果</legend>
+              <div class="result-grid" id="resultGrid" role="group" aria-label="测试结果">
+                <button type="button" class="result-btn todo" data-status="todo" aria-pressed="false" title="待测"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="10" r="2.2" fill="currentColor" opacity=".55"/></svg><span>待测</span></button>
+                <button type="button" class="result-btn pass" data-status="pass" aria-pressed="false" title="通过"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.1 10.2l2.6 2.6 5.2-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>通过</span></button>
+                <button type="button" class="result-btn fail" data-status="fail" aria-pressed="false" title="失败"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.9 6.9l6.2 6.2M13.1 6.9l-6.2 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>失败</span></button>
+                <button type="button" class="result-btn blocked" data-status="blocked" aria-pressed="false" title="阻塞"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.3 10h7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>阻塞</span></button>
+              </div>
+              <p class="result-hint" id="resultHint" hidden>失败或阻塞时请补实际表现或缺陷编号。</p>
+            </fieldset>
+            <div class="record-grid">
+              <label class="field">
+                <span class="field-label">测试人</span>
+                <input type="text" id="caseTester" name="case-tester" autocomplete="off" spellcheck="false" placeholder="姓名">
+              </label>
+              <label class="field">
+                <span class="field-label">测试日期</span>
+                <input type="date" id="caseDate" name="case-date" autocomplete="off">
+              </label>
+            </div>
+            <label class="field field-note">
+              <span class="field-label">实际表现及缺陷编号</span>
+              <textarea id="caseNote" name="case-note" rows="5" placeholder="记录实际表现、复现步骤或缺陷编号…"></textarea>
+            </label>
+          </div>
+          <div class="panel-foot">
+            <button type="button" class="nav-btn" id="prevCase" title="上一条用例">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>上一条</span>
+            </button>
+            <span class="panel-pos" id="panelPos">1 / 74</span>
+            <button type="button" class="nav-btn" id="nextCase" title="下一条用例">
+              <span>下一条</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="btn btn-primary" id="nextPending">下一条待测</button>
+          </div>
+        </dialog>
+      </section>
+    </section>
+
+    <section class="view ref-view" id="view-routes" role="tabpanel" aria-labelledby="tab-routes" data-view="routes" hidden>
+      <div class="ref-shell">
+        <div class="ref-head">
+          <h2>路线与存档</h2>
+          <p id="routesSummary">8 条测试路线 / 10 个存档节点</p>
+        </div>
+        <div class="ref-grid routes-grid">
+          <section class="ref-card" aria-labelledby="routesCardTitle">
+            <div class="ref-card-head"><h3 id="routesCardTitle">测试路线</h3><span class="ref-count" id="routeCount"></span></div>
+            <div class="table-wrap">
+              <table class="data-table routes">
+                <thead><tr><th scope="col">测试路线</th><th scope="col">目标</th><th scope="col">覆盖用例</th></tr></thead>
+                <tbody id="routesBody"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="ref-card" aria-labelledby="savesCardTitle">
+            <div class="ref-card-head"><h3 id="savesCardTitle">存档节点</h3><span class="ref-count" id="saveCount"></span></div>
+            <div class="table-wrap">
+              <table class="data-table saves">
+                <thead><tr><th scope="col">存档编号</th><th scope="col">备份时机</th><th scope="col">建议用途</th></tr></thead>
+                <tbody id="savesBody"></tbody>
+              </table>
+            </div>
+            <p class="ref-note" id="saveNote"></p>
+          </section>
+        </div>
       </div>
     </section>
 
-    <div class="groups" id="sections"></div>
-    <div class="empty" id="emptyState" hidden>
-      <p>没有匹配的用例。</p>
-      <button type="button" class="btn" data-clear-filters>清除筛选</button>
-    </div>
+    <section class="view ref-view" id="view-config" role="tabpanel" aria-labelledby="tab-config" data-view="config" hidden>
+      <div class="ref-shell">
+        <div class="ref-head">
+          <h2>配置对照</h2>
+          <p>副官救援门槛与源液保底</p>
+        </div>
+        <div class="ref-grid config-grid">
+          <section class="ref-card" aria-labelledby="officersCardTitle">
+            <div class="ref-card-head"><h3 id="officersCardTitle">副官救援门槛</h3><span class="ref-count" id="officerCount"></span></div>
+            <div class="table-wrap">
+              <table class="data-table officers">
+                <thead><tr><th scope="col">顺序</th><th scope="col">副官</th><th scope="col">类型</th><th scope="col">最早出现层数</th><th scope="col">加入后流程</th></tr></thead>
+                <tbody id="officersBody"></tbody>
+              </table>
+            </div>
+            <p class="ref-note" id="officerNote"></p>
+          </section>
+          <section class="ref-card" aria-labelledby="elixirCardTitle">
+            <div class="ref-card-head"><h3 id="elixirCardTitle">首局源液保底</h3><span class="ref-count" id="elixirCount"></span></div>
+            <div class="table-wrap">
+              <table class="data-table elixir">
+                <thead><tr><th scope="col">升级阶段</th><th scope="col">进入前源液</th><th scope="col">预期源液</th><th scope="col">实测源液</th><th scope="col">相关用例</th></tr></thead>
+                <tbody id="elixirBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
 
-    <footer class="page-foot">
-      <span id="storageNote">记录保存在本机浏览器</span>
-      <span>来源 · 正式流程测试用例.xlsx</span>
-    </footer>
+    <section class="view ref-view" id="view-notes" role="tabpanel" aria-labelledby="tab-notes" data-view="notes" hidden>
+      <div class="ref-shell">
+        <div class="ref-head">
+          <h2>测试说明</h2>
+          <p>进度口径、优先顺序与准备事项</p>
+        </div>
+        <div class="note-grid" id="notesGrid"></div>
+        <p class="source-line" id="sourceLine">来源：正式流程测试用例.xlsx</p>
+      </div>
+    </section>
   </main>
 </div>
 
-<dialog class="sheet" id="recordDialog" aria-labelledby="recordTitle">
-  <div class="sheet-head">
-    <div>
-      <p class="sheet-kicker" id="recordKicker"></p>
-      <h2 id="recordTitle">测试记录</h2>
-    </div>
-    <button type="button" class="icon-btn" id="recordClose" aria-label="关闭测试记录">
-      <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-  <div class="sheet-body">
-    <p class="record-op" id="recordOp"></p>
-    <div class="record-expected"><span>预期</span><p id="recordExpected"></p></div>
-    <fieldset class="form-block">
-      <legend>测试结果</legend>
-      <div class="status-seg record-seg" id="recordStatusSeg" role="group" aria-label="测试结果">
-        <button type="button" class="state todo" data-record-status="todo" aria-pressed="false" title="待测">
-          <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>待测</span>
-        </button>
-        <button type="button" class="state pass" data-record-status="pass" aria-pressed="false" title="通过">
-          <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.7 7.5l2.9 2.8 5.7-6.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>通过</span>
-        </button>
-        <button type="button" class="state fail" data-record-status="fail" aria-pressed="false" title="失败">
-          <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>失败</span>
-        </button>
-        <button type="button" class="state blocked" data-record-status="blocked" aria-pressed="false" title="阻塞">
-          <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.4 7h5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>阻塞</span>
-        </button>
-      </div>
-      <p class="form-hint" id="recordHint" hidden>失败或阻塞请补实际表现及缺陷编号。</p>
-    </fieldset>
-    <div class="form-grid">
-      <label class="field">
-        <span>测试人</span>
-        <input type="text" id="recordTester" name="case-tester" autocomplete="off" spellcheck="false" placeholder="姓名">
-      </label>
-      <label class="field">
-        <span>测试日期</span>
-        <input type="date" id="recordDate" name="case-date" autocomplete="off">
-      </label>
-    </div>
-    <label class="field">
-      <span>实际表现及缺陷编号</span>
-      <textarea id="recordNote" name="case-note" rows="5" placeholder="例如：实际表现、缺陷编号…"></textarea>
-    </label>
-  </div>
-  <div class="sheet-foot">
-    <span class="save-state" id="recordSaveState">
-      <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.7 7.5l2.9 2.8 5.7-6.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      自动保存
-    </span>
-    <button type="button" class="btn btn-primary" id="recordDone">完成</button>
-  </div>
-</dialog>
-
-<dialog class="sheet sheet-wide" id="refDialog" aria-labelledby="refTitle">
-  <div class="sheet-head">
-    <div>
-      <p class="sheet-kicker">测试路线 · 存档 · 配置</p>
-      <h2 id="refTitle">参考数据</h2>
-    </div>
-    <button type="button" class="icon-btn" id="refClose" aria-label="关闭参考数据">
-      <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-  <div class="tabs" id="refTabs" role="tablist" aria-label="参考数据分类">
-    <button type="button" class="tab" id="tab-routes" role="tab" aria-selected="true" aria-controls="panel-routes" data-ref="routes" tabindex="0">路线与存档</button>
-    <button type="button" class="tab" id="tab-config" role="tab" aria-selected="false" aria-controls="panel-config" data-ref="config" tabindex="-1">配置对照</button>
-    <button type="button" class="tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="panel-notes" data-ref="notes" tabindex="-1">测试说明</button>
-  </div>
-  <div class="sheet-body" id="refBody">
-    <section class="ref-section" id="panel-routes" role="tabpanel" aria-labelledby="tab-routes" data-panel="routes">
-      <h3>测试路线 <span class="ref-count" id="routeCount"></span></h3>
-      <div class="table-scroll">
-        <table class="ref-table routes">
-          <thead><tr><th scope="col">测试路线</th><th scope="col">目标</th><th scope="col">覆盖用例</th></tr></thead>
-          <tbody id="routesBody"></tbody>
-        </table>
-      </div>
-      <h3>存档节点 <span class="ref-count" id="saveCount"></span></h3>
-      <div class="table-scroll">
-        <table class="ref-table saves">
-          <thead><tr><th scope="col">存档编号</th><th scope="col">备份时机</th><th scope="col">建议用途</th></tr></thead>
-          <tbody id="savesBody"></tbody>
-        </table>
-      </div>
-      <p class="table-note" id="saveNote"></p>
-    </section>
-    <section class="ref-section" id="panel-config" role="tabpanel" aria-labelledby="tab-config" data-panel="config" hidden>
-      <h3>副官救援门槛 <span class="ref-count" id="officerCount"></span></h3>
-      <div class="table-scroll">
-        <table class="ref-table officers">
-          <thead><tr><th scope="col">顺序</th><th scope="col">副官</th><th scope="col">类型</th><th scope="col">最早出现层数</th><th scope="col">加入后流程</th></tr></thead>
-          <tbody id="officersBody"></tbody>
-        </table>
-      </div>
-      <p class="table-note" id="officerNote"></p>
-      <h3>首局源液保底 <span class="ref-count" id="elixirCount"></span></h3>
-      <div class="table-scroll">
-        <table class="ref-table elixir">
-          <thead><tr><th scope="col">升级阶段</th><th scope="col">进入前源液</th><th scope="col">预期源液</th><th scope="col">实测源液</th><th scope="col">相关用例</th></tr></thead>
-          <tbody id="elixirBody"></tbody>
-        </table>
-      </div>
-    </section>
-    <section class="ref-section" id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" data-panel="notes" hidden>
-      <h3>测试说明</h3>
-      <ul class="notes-list" id="notesList"></ul>
-    </section>
-  </div>
-  <div class="sheet-foot">
-    <span class="save-state">修改自动保存</span>
-    <button type="button" class="btn btn-primary" id="refDone">完成</button>
-  </div>
-</dialog>
-
-<dialog class="modal-confirm" id="confirmDialog" aria-labelledby="confirmTitle">
-  <div class="confirm-body">
+<dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+  <div class="confirm-content">
     <h2 id="confirmTitle">清空全部记录？</h2>
-    <p>将清除 74 条用例的测试结果、测试人、日期、实际表现记录，以及实测源液。此操作不可撤销。</p>
+    <p>将清除 74 条用例的测试结果、测试人、日期、备注，以及已填写的实测源液。此操作不可撤销。</p>
   </div>
-  <div class="confirm-actions">
+  <div class="confirm-foot">
     <button type="button" class="btn" id="confirmCancel">取消</button>
     <button type="button" class="btn btn-danger-solid" id="confirmReset">清空全部记录</button>
   </div>
@@ -1457,8 +1370,7 @@
 <script>
 'use strict';
 const DATA = {
- "title": "正式流程测试",
- "scope": "EA 正式线 · CS 18000",
+ "scope": "EA 正式线 / CS 18000",
  "source": "正式流程测试用例.xlsx",
  "intro": "同一用例含多种操作时，全部符合预期再选通过。失败或阻塞时请记录实际表现及缺陷编号。",
  "notes": [
@@ -2184,7 +2096,6 @@ const DATA = {
    "stage": "首次基地升级",
    "before": "0",
    "expected": "10",
-   "actual": "",
    "cases": "E03、E04",
    "key": "首次基地升级|0"
   },
@@ -2192,7 +2103,6 @@ const DATA = {
    "stage": "首次基地升级",
    "before": "5",
    "expected": "10",
-   "actual": "",
    "cases": "E03、E04",
    "key": "首次基地升级|5"
   },
@@ -2200,7 +2110,6 @@ const DATA = {
    "stage": "首次基地升级",
    "before": "10",
    "expected": "10",
-   "actual": "",
    "cases": "E03、E04",
    "key": "首次基地升级|10"
   },
@@ -2208,7 +2117,6 @@ const DATA = {
    "stage": "首次基地升级",
    "before": "30",
    "expected": "30",
-   "actual": "",
    "cases": "E03、E04",
    "key": "首次基地升级|30"
   },
@@ -2216,7 +2124,6 @@ const DATA = {
    "stage": "Rayne 加入升级",
    "before": "0",
    "expected": "20",
-   "actual": "",
    "cases": "F07",
    "key": "Rayne 加入升级|0"
   },
@@ -2224,7 +2131,6 @@ const DATA = {
    "stage": "Rayne 加入升级",
    "before": "15",
    "expected": "20",
-   "actual": "",
    "cases": "F07",
    "key": "Rayne 加入升级|15"
   },
@@ -2232,7 +2138,6 @@ const DATA = {
    "stage": "Rayne 加入升级",
    "before": "20",
    "expected": "20",
-   "actual": "",
    "cases": "F07",
    "key": "Rayne 加入升级|20"
   },
@@ -2240,34 +2145,31 @@ const DATA = {
    "stage": "Rayne 加入升级",
    "before": "50",
    "expected": "50",
-   "actual": "",
    "cases": "F07",
    "key": "Rayne 加入升级|50"
   }
  ]
 };
-const KEY = 'loopstructor.formal-flow.todo.v1';
-const STATUS_ORDER = ['todo', 'pass', 'fail', 'blocked'];
+const STORAGE_KEY = 'loopstructor.formal-flow.todo.v2';
+const STATUS_KEYS = ['todo', 'pass', 'fail', 'blocked'];
 const STATUS_LABEL = { todo: '待测', pass: '通过', fail: '失败', blocked: '阻塞' };
 const STATUS_ICON = {
-  todo: '<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
-  pass: '<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.7 7.5l2.9 2.8 5.7-6.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  fail: '<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3 3l8 8M11 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  blocked: '<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.4 7h5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
-  pencil: '<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M9.5 2.2l2.3 2.3-6.9 6.9-2.9.6.6-2.9 6.9-6.9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  todo: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="10" r="2.2" fill="currentColor" opacity=".55"/></svg>',
+  pass: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.1 10.2l2.6 2.6 5.2-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  fail: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.9 6.9l6.2 6.2M13.1 6.9l-6.2 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  blocked: '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.3 10h7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
 };
-const MODULE_BY_NAME = new Map(DATA.modules.map((module) => [module.name, module]));
-const CASE_BY_ID = new Map(DATA.cases.map((item) => [item.id, item]));
-const ELIXIR_KEYS = new Set(DATA.elixir.map((row) => row.key));
-const REF_TABS = ['routes', 'config', 'notes'];
+const VIEW_KEYS = ['tasks', 'routes', 'config', 'notes'];
 const PRIORITY_KEYS = ['all', 'P0', 'P1'];
-const STATUS_FILTER_KEYS = ['all', ...STATUS_ORDER];
-
-const $ = (selector, root = document) => root.querySelector(selector);
+const MODULE_BY_NAME = new Map(DATA.modules.map((item) => [item.name, item]));
+const CASE_BY_ID = new Map(DATA.cases.map((item) => [item.id, item]));
+const ELIXIR_KEYS = new Set(DATA.elixir.map((item) => item.key));
+const desktopQuery = window.matchMedia('(min-width: 960px)');
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const numberFmt = new Intl.NumberFormat('zh-CN');
 const shortDateFmt = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit' });
 const fullDateFmt = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const $ = (selector, root = document) => root.querySelector(selector);
 
 function fmtNum(value) { return numberFmt.format(value); }
 function pad2(value) { return String(value).padStart(2, '0'); }
@@ -2300,83 +2202,92 @@ function esc(value) {
 }
 
 const refs = {
-  topbar: $('#topbar'),
-  rail: $('#rail'),
-  moduleNav: $('#moduleNav'),
-  moduleSummary: $('#moduleSummary'),
-  defaultTester: $('#defaultTester'),
-  defaultDate: $('#defaultDate'),
+  scopeText: $('#scopeText'),
+  viewSwitch: $('#viewSwitch'),
+  viewTabs: [...document.querySelectorAll('.view-tab')],
+  viewEls: [...document.querySelectorAll('.view')],
+  copyReport: $('#copyReport'),
+  exportCsv: $('#exportCsv'),
+  resetRecords: $('#resetRecords'),
+  completionPct: $('#completionPct'),
+  doneCount: $('#doneCount'),
+  totalCount: $('#totalCount'),
+  progressMeter: $('#progressMeter'),
+  progressFill: $('#progressFill'),
+  countPass: $('#countPass'),
+  countFail: $('#countFail'),
+  countBlocked: $('#countBlocked'),
+  countTodo: $('#countTodo'),
+  roundTester: $('#roundTester'),
+  roundDate: $('#roundDate'),
   saveIndicator: $('#saveIndicator'),
-  storageNote: $('#storageNote'),
   searchInput: $('#searchInput'),
   searchClear: $('#searchClear'),
-  priorityFilters: document.querySelectorAll('[data-filter-priority]'),
-  statusFilters: $('#statusFilters'),
-  moduleSelect: $('#moduleSelect'),
-  clearFiltersBtn: $('#clearFiltersBtn'),
-  resultCount: $('#resultCount'),
-  sections: $('#sections'),
-  emptyState: $('#emptyState'),
-  completionPct: $('#completionPct'),
-  completionCount: $('#completionCount'),
-  statPass: $('#statPass'),
-  statFail: $('#statFail'),
-  statBlocked: $('#statBlocked'),
-  statTodo: $('#statTodo'),
-  refBtn: $('#refBtn'),
-  copyBtn: $('#copyBtn'),
-  csvBtn: $('#csvBtn'),
-  resetBtn: $('#resetBtn'),
-  recordDialog: $('#recordDialog'),
-  recordClose: $('#recordClose'),
-  recordKicker: $('#recordKicker'),
-  recordTitle: $('#recordTitle'),
-  recordOp: $('#recordOp'),
-  recordExpected: $('#recordExpected'),
-  recordStatusSeg: $('#recordStatusSeg'),
-  recordHint: $('#recordHint'),
-  recordTester: $('#recordTester'),
-  recordDate: $('#recordDate'),
-  recordNote: $('#recordNote'),
-  recordSaveState: $('#recordSaveState'),
-  recordDone: $('#recordDone'),
-  refDialog: $('#refDialog'),
-  refClose: $('#refClose'),
-  refTabs: $('#refTabs'),
-  refBody: $('#refBody'),
-  refTables: {
-    routes: $('#routesBody'),
-    saves: $('#savesBody'),
-    officers: $('#officersBody'),
-    elixir: $('#elixirBody'),
-  },
+  statusTabs: $('#statusTabs'),
+  moduleFilter: $('#moduleFilter'),
+  priorityBtns: [...document.querySelectorAll('[data-filter-priority]')],
+  clearFilters: $('#clearFilters'),
+  listCount: $('#listCount'),
+  listScroll: $('#listScroll'),
+  taskGroups: $('#taskGroups'),
+  listEmpty: $('#listEmpty'),
+  emptyClear: $('#emptyClear'),
+  taskEmpty: $('#taskEmpty'),
+  taskPanel: $('#taskPanel'),
+  panelModuleCode: $('#panelModuleCode'),
+  panelModuleName: $('#panelModuleName'),
+  panelCaseId: $('#panelCaseId'),
+  panelPriority: $('#panelPriority'),
+  panelStatus: $('#panelStatus'),
+  panelClose: $('#panelClose'),
+  taskTitle: $('#taskTitle'),
+  taskExpected: $('#taskExpected'),
+  resultButtons: [...document.querySelectorAll('#resultGrid .result-btn')],
+  resultHint: $('#resultHint'),
+  caseTester: $('#caseTester'),
+  caseDate: $('#caseDate'),
+  caseNote: $('#caseNote'),
+  prevCase: $('#prevCase'),
+  nextCase: $('#nextCase'),
+  panelPos: $('#panelPos'),
+  nextPending: $('#nextPending'),
+  routesBody: $('#routesBody'),
+  savesBody: $('#savesBody'),
+  officersBody: $('#officersBody'),
   elixirBody: $('#elixirBody'),
-  notesList: $('#notesList'),
-  refPanelRoutes: $('#panel-routes'),
-  refPanelConfig: $('#panel-config'),
-  refPanelNotes: $('#panel-notes'),
-  refDone: $('#refDone'),
+  notesGrid: $('#notesGrid'),
+  sourceLine: $('#sourceLine'),
+  saveNote: $('#saveNote'),
+  officerNote: $('#officerNote'),
+  routeCount: $('#routeCount'),
+  saveCount: $('#saveCount'),
+  officerCount: $('#officerCount'),
+  elixirCount: $('#elixirCount'),
+  routesSummary: $('#routesSummary'),
   confirmDialog: $('#confirmDialog'),
   confirmCancel: $('#confirmCancel'),
   confirmReset: $('#confirmReset'),
   toast: $('#toast'),
 };
 
-/* ---------- state ---------- */
 const filter = { status: 'all', priority: 'all', module: 'all', q: '' };
-let recordCaseId = null;
-let activeRefTab = 'routes';
-let toastTimer = 0;
-let saveTimer = 0;
-let saveFlashTimer = 0;
-let flashTimer = 0;
-let storageOK = true;
+let currentView = 'tasks';
+let selectedId = null;
+let requestedCaseId = null;
 let store = blankStore();
+let storageOK = true;
+let storageWarningShown = false;
+const rowEls = new Map();
+const moduleGroupEls = new Map();
+let savedTimer = 0;
+let savedFlashTimer = 0;
+let toastTimer = 0;
 
+/* ---------- storage ---------- */
 function blankStore() {
   return { meta: { tester: '', date: todayISO() }, cases: {}, elixir: {} };
 }
-function cleanCaseEntry(entry) {
+function cleanEntryFields(entry) {
   if (!entry || typeof entry !== 'object') return entry;
   for (const field of ['tester', 'date', 'note']) {
     if (typeof entry[field] !== 'string' || !entry[field].trim()) delete entry[field];
@@ -2387,7 +2298,7 @@ function loadStore() {
   const base = blankStore();
   let parsed = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
     parsed = JSON.parse(raw);
   } catch {
@@ -2402,12 +2313,12 @@ function loadStore() {
     for (const [id, raw] of Object.entries(parsed.cases)) {
       if (!CASE_BY_ID.has(id) || !raw || typeof raw !== 'object') continue;
       const entry = {};
-      if (STATUS_ORDER.includes(raw.status) && raw.status !== 'todo') entry.status = raw.status;
+      if (raw.status === 'pass' || raw.status === 'fail' || raw.status === 'blocked') entry.status = raw.status;
       for (const field of ['tester', 'date', 'note']) {
         if (typeof raw[field] === 'string' && raw[field].trim()) entry[field] = raw[field];
       }
       if (entry.date !== undefined && !parseISODate(entry.date)) delete entry.date;
-      cleanCaseEntry(entry);
+      cleanEntryFields(entry);
       if (Object.keys(entry).length) base.cases[id] = entry;
     }
   }
@@ -2420,88 +2331,132 @@ function loadStore() {
   }
   return base;
 }
-
 function statusOf(id) {
   const entry = store.cases[id];
   return entry && entry.status ? entry.status : 'todo';
 }
-function ensureCaseEntry(id) {
+function ensureEntry(id) {
   if (!store.cases[id]) store.cases[id] = {};
   return store.cases[id];
 }
-function cleanupCase(id) {
+function cleanupEntry(id) {
   const entry = store.cases[id];
   if (!entry) return;
   if (!entry.status || entry.status === 'todo') delete entry.status;
-  cleanCaseEntry(entry);
+  cleanEntryFields(entry);
   if (!Object.keys(entry).length) delete store.cases[id];
 }
 function applyDefaultsToEntry(id) {
-  const entry = ensureCaseEntry(id);
+  const entry = ensureEntry(id);
   if (!String(entry.tester || '').trim() && String(store.meta.tester || '').trim()) entry.tester = store.meta.tester.trim();
   if (!String(entry.date || '').trim() && parseISODate(store.meta.date)) entry.date = store.meta.date;
 }
-function hasRecord(id) {
+function hasNote(id) {
   const entry = store.cases[id];
-  return Boolean(entry && (String(entry.tester || '').trim() || String(entry.date || '').trim() || String(entry.note || '').trim()));
+  return Boolean(entry && String(entry.note || '').trim());
 }
-
-/* ---------- persistence ---------- */
-function updateStorageState() {
-  refs.saveIndicator.textContent = storageOK ? '自动保存' : '未保存';
-  refs.saveIndicator.classList.toggle('is-error', !storageOK);
-  refs.saveIndicator.title = storageOK ? '记录保存在本机浏览器' : '浏览器限制了本地存储，刷新后会丢失记录，请保持页面打开';
-  refs.storageNote.textContent = storageOK ? '记录保存在本机浏览器' : '浏览器限制了本地存储，刷新后会丢失记录，请保持页面打开';
-  refs.storageNote.classList.toggle('is-error', !storageOK);
+function updateStorageIndicator() {
+  if (!storageOK) {
+    refs.saveIndicator.textContent = '未保存';
+    refs.saveIndicator.classList.add('is-error');
+    refs.saveIndicator.classList.remove('is-saved');
+    refs.saveIndicator.title = '浏览器限制了本地存储，刷新后会丢失记录，请保持页面打开';
+  } else {
+    refs.saveIndicator.textContent = '自动保存';
+    refs.saveIndicator.classList.remove('is-error');
+    refs.saveIndicator.title = '记录保存在本机浏览器';
+  }
 }
 function flashSaved() {
-  clearTimeout(saveFlashTimer);
+  clearTimeout(savedFlashTimer);
   if (!storageOK) return;
   refs.saveIndicator.textContent = '已保存';
   refs.saveIndicator.classList.add('is-saved');
-  saveFlashTimer = setTimeout(() => {
+  savedFlashTimer = setTimeout(() => {
     refs.saveIndicator.classList.remove('is-saved');
     if (storageOK) refs.saveIndicator.textContent = '自动保存';
   }, 1600);
 }
 function persist() {
-  clearTimeout(saveTimer);
-  saveTimer = 0;
+  clearTimeout(savedTimer);
+  savedTimer = 0;
   try {
-    localStorage.setItem(KEY, JSON.stringify(store));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     storageOK = true;
   } catch {
     storageOK = false;
   }
-  updateStorageState();
+  updateStorageIndicator();
   flashSaved();
+  if (!storageOK && !storageWarningShown) {
+    storageWarningShown = true;
+    toast('浏览器限制了本地存储，刷新后会丢失记录');
+  }
 }
-function persistSoon() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(persist, 180);
+function schedulePersist() {
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(persist, 170);
 }
-function flushSave() {
-  if (saveTimer) persist();
+function flushPersist() {
+  if (savedTimer) persist();
 }
-window.addEventListener('pagehide', flushSave);
+window.addEventListener('pagehide', flushPersist);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') flushSave();
+  if (document.visibilityState === 'hidden') flushPersist();
 });
 try {
-  localStorage.setItem(KEY + '.probe', '1');
-  localStorage.removeItem(KEY + '.probe');
+  localStorage.setItem(STORAGE_KEY + '.probe', '1');
+  localStorage.removeItem(STORAGE_KEY + '.probe');
 } catch {
   storageOK = false;
 }
 
-/* ---------- boot data ---------- */
-store = loadStore();
-
-/* ---------- helpers ---------- */
+/* ---------- static build ---------- */
 function segmentsMarkup() {
   return ['pass', 'fail', 'blocked', 'todo']
     .map((key) => `<span class="bar-seg ${key}" data-bar="${key}"></span>`)
     .join('');
+}
+function taskRowMarkup(item) {
+  const entry = store.cases[item.id] || {};
+  const status = statusOf(item.id);
+  return `
+    <button type="button" class="task-row" data-case-id="${esc(item.id)}" data-state="${status}" aria-current="false">
+      <span class="row-state-icon" aria-hidden="true">${STATUS_ICON[status]}</span>
+      <span class="row-body">
+        <span class="row-top">
+          <span class="row-id">${esc(item.id)}</span>
+          <span class="row-title">${esc(item.op)}</span>
+        </span>
+        <span class="row-meta">
+          <span class="pri-tag pri-${item.priority.toLowerCase()}">${esc(item.priority)}</span>
+          <span class="row-status-text state-${status}">${STATUS_LABEL[status]}</span>
+          <span class="row-note"${String(entry.note || '').trim() ? '' : ' hidden'}>有备注</span>
+        </span>
+      </span>
+      <span class="row-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </button>`;
+}
+function buildTaskList() {
+  refs.taskGroups.innerHTML = DATA.modules.map((module) => {
+    const items = DATA.cases.filter((item) => item.module === module.name);
+    return `
+      <section class="module-group" data-module="${module.code}" aria-labelledby="module-title-${module.code}">
+        <div class="module-head">
+          <span class="module-code" aria-hidden="true">${module.code}</span>
+          <h3 class="module-name" id="module-title-${module.code}">${esc(module.name)}</h3>
+          <span class="module-progress">
+            <span class="module-count" data-module-count>0 / ${fmtNum(items.length)}</span>
+            <span class="module-bar" aria-hidden="true">${segmentsMarkup()}</span>
+          </span>
+        </div>
+        <div class="module-rows">${items.map(taskRowMarkup).join('')}</div>
+      </section>`;
+  }).join('');
+  rowEls.clear();
+  refs.taskGroups.querySelectorAll('.task-row').forEach((row) => rowEls.set(row.dataset.caseId, row));
+  moduleGroupEls.clear();
+  refs.taskGroups.querySelectorAll('.module-group').forEach((group) => moduleGroupEls.set(group.dataset.module, group));
 }
 function setBar(container, counts) {
   if (!container) return;
@@ -2510,113 +2465,13 @@ function setBar(container, counts) {
     if (segment) segment.style.flexGrow = String(counts[key] || 0);
   }
 }
-function moduleCounts(moduleName) {
-  const counts = { todo: 0, pass: 0, fail: 0, blocked: 0 };
-  for (const item of DATA.cases) {
-    if (moduleName && item.module !== moduleName) continue;
-    counts[statusOf(item.id)] += 1;
-  }
-  return counts;
-}
-function moduleTotal(moduleName) {
-  return moduleName ? DATA.cases.filter((item) => item.module === moduleName).length : DATA.cases.length;
-}
-function moduleDone(counts) { return counts.pass + counts.fail; }
-function moduleTitle(moduleName, counts) {
-  return `通过 ${counts.pass}，失败 ${counts.fail}，阻塞 ${counts.blocked}，待测 ${counts.todo}`;
-}
-function recordSummary(id) {
-  const entry = store.cases[id] || {};
-  const parts = [];
-  if (String(entry.tester || '').trim()) parts.push(entry.tester.trim());
-  if (parseISODate(entry.date)) parts.push(fmtShortDate(entry.date));
-  if (String(entry.note || '').trim()) parts.push('有备注');
-  return parts.join(' · ');
-}
-function recordTitle(id) {
-  const entry = store.cases[id] || {};
-  const parts = [];
-  if (String(entry.tester || '').trim()) parts.push(`测试人：${entry.tester.trim()}`);
-  if (parseISODate(entry.date)) parts.push(`日期：${fmtFullDate(entry.date)}`);
-  if (String(entry.note || '').trim()) parts.push(`实际表现：${entry.note.trim()}`);
-  return parts.length ? parts.join('；') : '填写测试人、日期和实际表现';
-}
-function recordButtonMarkup(item) {
-  const summary = recordSummary(item.id);
-  const recorded = hasRecord(item.id);
-  return `<button type="button" class="record-btn${recorded ? ' has-data' : ''}" data-action="record" data-id="${esc(item.id)}" title="${esc(recordTitle(item.id))}">${STATUS_ICON.pencil}<span>测试记录</span>${summary ? `<span class="record-sub">${esc(summary)}</span>` : ''}</button>`;
-}
-function statusButtonsMarkup(id) {
-  return STATUS_ORDER.map((key) => `<button type="button" class="state ${key}" data-action="status" data-id="${esc(id)}" data-value="${key}" aria-pressed="false" title="${STATUS_LABEL[key]}">${STATUS_ICON[key]}<span>${STATUS_LABEL[key]}</span></button>`).join('');
-}
-function caseMarkup(item) {
-  const status = statusOf(item.id);
-  return `
-    <article class="case" id="case-${esc(item.id)}" data-id="${esc(item.id)}" data-status="${status}" aria-labelledby="case-title-${esc(item.id)}">
-      <div class="case-id">
-        <span class="case-code">${esc(item.id)}</span>
-        <span class="pri pri-${item.priority.toLowerCase()}" title="优先级 ${esc(item.priority)}">${esc(item.priority)}</span>
-      </div>
-      <div class="case-main">
-        <h3 class="case-op" id="case-title-${esc(item.id)}">${esc(item.op)}</h3>
-        <p class="case-expected"><span class="exp-label">预期</span><span>${esc(item.expected)}</span></p>
-      </div>
-      <div class="case-side">
-        <div class="status-seg" role="group" aria-label="${esc(item.id)} 测试结果">${statusButtonsMarkup(item.id)}</div>
-        <div class="record-slot" data-record-slot="${esc(item.id)}">${recordButtonMarkup(item)}</div>
-      </div>
-    </article>`;
-}
-
-/* ---------- static rendering ---------- */
-function buildChrome() {
-  refs.moduleSelect.innerHTML = `<option value="all">全部模块</option>` +
-    DATA.modules.map((module) => `<option value="${module.code}">${esc(module.code)} ${esc(module.name)}</option>`).join('');
-
-  refs.moduleNav.innerHTML = `
-    <button type="button" class="module-item" data-module="all" aria-pressed="true" title="全部模块">
-      <span class="module-item-code">全</span>
-      <span class="module-item-main"><span class="module-item-name">全部模块</span><span class="mini-bar" aria-hidden="true">${segmentsMarkup()}</span></span>
-      <span class="module-item-count" data-module-count="all">0/${fmtNum(DATA.cases.length)}</span>
-    </button>` +
-    DATA.modules.map((module) => `
-    <button type="button" class="module-item" data-module="${module.code}" aria-pressed="false" title="${esc(module.code)} ${esc(module.name)}">
-      <span class="module-item-code">${esc(module.code)}</span>
-      <span class="module-item-main"><span class="module-item-name">${esc(module.name)}</span><span class="mini-bar" aria-hidden="true">${segmentsMarkup()}</span></span>
-      <span class="module-item-count" data-module-count="${module.code}">0/${fmtNum(module.count)}</span>
-    </button>`).join('');
-
-  refs.rail.innerHTML = DATA.modules.map((module) => {
-    const items = DATA.cases.filter((item) => item.module === module.name);
-    return `<div class="rail-group" data-rail-module="${module.code}" style="flex-grow:${items.length}">` +
-      items.map((item) => `<button type="button" class="cell" data-action="locate" data-id="${esc(item.id)}" data-state="todo" tabindex="-1" title="${esc(`${item.id} · ${STATUS_LABEL.todo} · ${item.op}`)}" aria-label="${esc(`${item.id} 待测，点击定位`)}"></button>`).join('') +
-      `</div>`;
-  }).join('');
-
-  refs.sections.innerHTML = DATA.modules.map((module) => {
-    const items = DATA.cases.filter((item) => item.module === module.name);
-    return `
-    <section class="group" data-module="${module.code}" aria-labelledby="group-${module.code}-title">
-      <header class="group-head">
-        <div class="group-title"><span class="module-letter" aria-hidden="true">${module.code}</span><h2 id="group-${module.code}-title">${esc(module.name)}</h2></div>
-        <div class="group-progress" data-group-progress="${module.code}">
-          <span class="group-count" data-group-count>0 / ${fmtNum(items.length)} 完成</span>
-          <span class="mini-bar group-bar" aria-hidden="true">${segmentsMarkup()}</span>
-        </div>
-      </header>
-      <div class="group-cases">${items.map(caseMarkup).join('')}</div>
-    </section>`;
-  }).join('');
-}
-
 function renderReferences() {
-  refs.refTables.routes.innerHTML = DATA.routes.map((row) => `
-    <tr><td class="route-name">${esc(row.name)}</td><td>${esc(row.target)}</td><td class="code">${esc(row.covers)}</td></tr>`).join('');
-  refs.refTables.saves.innerHTML = DATA.saves.map((row) => `
+  refs.routesBody.innerHTML = DATA.routes.map((row) => `
+    <tr><td class="strong">${esc(row.name)}</td><td>${esc(row.target)}</td><td class="code">${esc(row.covers)}</td></tr>`).join('');
+  refs.savesBody.innerHTML = DATA.saves.map((row) => `
     <tr><td class="code">${esc(row.id)}</td><td>${esc(row.when)}</td><td>${esc(row.use)}</td></tr>`).join('');
-  refs.refTables.officers.innerHTML = DATA.officers.map((row) => `
+  refs.officersBody.innerHTML = DATA.officers.map((row) => `
     <tr><td class="num">${esc(row.order)}</td><td class="strong">${esc(row.name)}</td><td>${esc(row.type)}</td><td class="num">${esc(row.layer)}</td><td>${esc(row.flow)}</td></tr>`).join('');
-
   let elixirHtml = '';
   for (let i = 0; i < DATA.elixir.length;) {
     const stage = DATA.elixir[i].stage;
@@ -2629,162 +2484,152 @@ function renderReferences() {
     i = end;
   }
   refs.elixirBody.innerHTML = elixirHtml;
-  refs.notesList.innerHTML = [...DATA.notes, DATA.intro, DATA.saveNote, DATA.officerNote]
-    .map((line) => `<li>${esc(line)}</li>`).join('');
-  $('#routeCount').textContent = `${fmtNum(DATA.routes.length)} 条`;
-  $('#saveCount').textContent = `${fmtNum(DATA.saves.length)} 个`;
-  $('#saveNote').textContent = DATA.saveNote;
-  $('#officerCount').textContent = `${fmtNum(DATA.officers.length)} 名`;
-  $('#officerNote').textContent = DATA.officerNote;
-  $('#elixirCount').textContent = `${fmtNum(DATA.elixir.length)} 行`;
+  refs.routeCount.textContent = `${fmtNum(DATA.routes.length)} 条`;
+  refs.saveCount.textContent = `${fmtNum(DATA.saves.length)} 个`;
+  refs.officerCount.textContent = `${fmtNum(DATA.officers.length)} 名`;
+  refs.elixirCount.textContent = `${fmtNum(DATA.elixir.length)} 行`;
+  refs.saveNote.textContent = DATA.saveNote;
+  refs.officerNote.textContent = DATA.officerNote;
+  refs.routesSummary.textContent = `${fmtNum(DATA.routes.length)} 条测试路线 / ${fmtNum(DATA.saves.length)} 个存档节点`;
+  const noteCards = [
+    { title: '完成率口径', paragraphs: [DATA.notes[0]] },
+    { title: '测试顺序', paragraphs: [DATA.notes[1]] },
+    { title: '优先处理', paragraphs: [DATA.notes[2], DATA.notes[3]] },
+    { title: '用例判定', paragraphs: [DATA.intro] },
+    { title: '存档准备', paragraphs: [DATA.saveNote] },
+    { title: '副官触发', paragraphs: [DATA.officerNote] },
+  ];
+  refs.notesGrid.innerHTML = noteCards.map((card) => `
+    <article class="note-card">
+      <h3>${esc(card.title)}</h3>
+      ${card.paragraphs.filter(Boolean).map((paragraph) => `<p>${esc(paragraph)}</p>`).join('')}
+    </article>`).join('');
+  refs.sourceLine.textContent = `来源：${DATA.source}`;
+}
+function readUrlState() {
+  let params;
+  try { params = new URLSearchParams(location.search); } catch { return null; }
+  const view = params.get('view');
+  const status = params.get('status');
+  const priority = params.get('priority');
+  const module = params.get('module');
+  const q = params.get('q');
+  const caseId = params.get('case');
+  currentView = VIEW_KEYS.includes(view) ? view : 'tasks';
+  filter.status = STATUS_KEYS.includes(status) || status === 'all' ? status : 'all';
+  filter.priority = PRIORITY_KEYS.includes(priority) ? priority : 'all';
+  filter.module = module === 'all' || DATA.modules.some((item) => item.code === module) ? module : 'all';
+  filter.q = typeof q === 'string' ? q : '';
+  requestedCaseId = currentView === 'tasks' && caseId && CASE_BY_ID.has(caseId) ? caseId : null;
+  return { params };
+}
+function buildChrome() {
+  refs.scopeText.textContent = DATA.scope;
+  refs.totalCount.textContent = fmtNum(DATA.cases.length);
+  refs.moduleFilter.innerHTML = `<option value="all">全部模块</option>` +
+    DATA.modules.map((module) => `<option value="${module.code}">${esc(module.code)} ${esc(module.name)}</option>`).join('');
+  buildTaskList();
+  renderReferences();
+  refs.roundTester.value = store.meta.tester;
+  refs.roundDate.value = store.meta.date;
+  refs.searchInput.value = filter.q;
 }
 
-/* ---------- summary + rows ---------- */
-function syncCaseRow(id) {
-  const row = document.getElementById(`case-${id}`);
-  if (!row) return;
-  const status = statusOf(id);
-  row.dataset.status = status;
-  row.querySelectorAll('.status-seg .state').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button.dataset.value === status));
-  });
-  const slot = row.querySelector(`[data-record-slot="${id}"]`);
-  const item = CASE_BY_ID.get(id);
-  if (slot && item) slot.innerHTML = recordButtonMarkup(item);
-}
-
-function updateSummary() {
-  const counts = moduleCounts();
-  const total = DATA.cases.length;
-  const done = moduleDone(counts);
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  refs.completionPct.textContent = `${fmtNum(pct)}%`;
-  refs.completionCount.textContent = `${fmtNum(done)} / ${fmtNum(total)}`;
-  refs.statPass.textContent = fmtNum(counts.pass);
-  refs.statFail.textContent = fmtNum(counts.fail);
-  refs.statBlocked.textContent = fmtNum(counts.blocked);
-  refs.statTodo.textContent = fmtNum(counts.todo);
-  refs.moduleSummary.textContent = `${fmtNum(done)} / ${fmtNum(total)} 完成`;
-
-  for (const button of refs.moduleNav.querySelectorAll('.module-item')) {
-    const code = button.dataset.module;
-    const module = code === 'all' ? null : DATA.modules.find((entry) => entry.code === code);
-    const moduleName = module ? module.name : '';
-    const localCounts = moduleCounts(moduleName);
-    const localTotal = moduleTotal(moduleName);
-    const countEl = button.querySelector('[data-module-count]');
-    const barEl = button.querySelector('.mini-bar');
-    if (countEl) countEl.textContent = `${fmtNum(moduleDone(localCounts))}/${fmtNum(localTotal)}`;
-    setBar(barEl, localCounts);
-    button.title = module ? `${module.code} ${module.name} · ${moduleTitle(moduleName, localCounts)}` : `全部模块 · ${moduleTitle('', localCounts)}`;
-  }
-
-  for (const module of DATA.modules) {
-    const localCounts = moduleCounts(module.name);
-    const localTotal = moduleTotal(module.name);
-    const progress = refs.sections.querySelector(`[data-group-progress="${module.code}"]`);
-    if (!progress) continue;
-    const countEl = progress.querySelector('[data-group-count]');
-    if (countEl) countEl.textContent = `${fmtNum(moduleDone(localCounts))} / ${fmtNum(localTotal)} 完成`;
-    setBar(progress.querySelector('.mini-bar'), localCounts);
-    progress.title = moduleTitle(module.name, localCounts);
-  }
-
-  for (const cell of refs.rail.querySelectorAll('.cell')) {
-    const id = cell.dataset.id;
-    const status = statusOf(id);
-    const item = CASE_BY_ID.get(id);
-    if (!item) continue;
-    cell.dataset.state = status;
-    cell.title = `${id} · ${STATUS_LABEL[status]} · ${item.op}`;
-    cell.setAttribute('aria-label', `${id} ${STATUS_LABEL[status]}，点击定位`);
-  }
-}
-
-/* ---------- filters + URL ---------- */
-function termsOfQuery() {
+/* ---------- filtering ---------- */
+function queryTerms() {
   return filter.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 function haystackOf(item) {
   const entry = store.cases[item.id] || {};
   const module = MODULE_BY_NAME.get(item.module);
-  return [
-    item.id, item.module, module ? module.code : '', item.priority, item.op, item.expected,
-    STATUS_LABEL[statusOf(item.id)], entry.tester || '', entry.date || '', entry.note || '',
-  ].join('\n').toLowerCase();
+  return [item.id, item.module, module ? module.code : '', item.priority, item.op, item.expected, STATUS_LABEL[statusOf(item.id)], entry.tester || '', entry.date || '', entry.note || ''].join('\n').toLowerCase();
 }
 function matchesQuery(item, terms) {
   if (!terms.length) return true;
   const haystack = haystackOf(item);
   return terms.every((term) => haystack.includes(term));
 }
+function matchesAllFilters(item, terms) {
+  const code = MODULE_BY_NAME.get(item.module).code;
+  return (filter.status === 'all' || filter.status === statusOf(item.id))
+    && (filter.priority === 'all' || filter.priority === item.priority)
+    && (filter.module === 'all' || filter.module === code)
+    && matchesQuery(item, terms);
+}
+function getVisibleCases() {
+  const terms = queryTerms();
+  return DATA.cases.filter((item) => matchesAllFilters(item, terms));
+}
+function isCaseVisible(id) {
+  const item = CASE_BY_ID.get(id);
+  return Boolean(item && matchesAllFilters(item, queryTerms()));
+}
 function updateFilterControls() {
-  document.querySelectorAll('[data-filter-status]').forEach((button) => {
+  refs.statusTabs.querySelectorAll('[data-filter-status]').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.filterStatus === filter.status));
   });
-  document.querySelectorAll('[data-filter-priority]').forEach((button) => {
+  refs.priorityBtns.forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.filterPriority === filter.priority));
   });
-  refs.moduleNav.querySelectorAll('.module-item').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button.dataset.module === filter.module));
-  });
-  refs.moduleSelect.value = filter.module;
+  refs.moduleFilter.value = filter.module;
   refs.searchClear.hidden = !filter.q;
   const active = filter.status !== 'all' || filter.priority !== 'all' || filter.module !== 'all' || Boolean(filter.q.trim());
-  refs.clearFiltersBtn.hidden = !active;
+  refs.clearFilters.hidden = !active;
 }
 function updateFacetCounts() {
-  const terms = termsOfQuery();
-  const statusCounts = { all: 0, todo: 0, pass: 0, fail: 0, blocked: 0 };
-  const priorityCounts = { all: 0, P0: 0, P1: 0 };
+  const terms = queryTerms();
+  const counts = { all: 0, todo: 0, pass: 0, fail: 0, blocked: 0 };
   for (const item of DATA.cases) {
     const code = MODULE_BY_NAME.get(item.module).code;
+    if ((filter.module !== 'all' && filter.module !== code) || (filter.priority !== 'all' && filter.priority !== item.priority)) continue;
+    if (!matchesQuery(item, terms)) continue;
     const status = statusOf(item.id);
-    const queryOK = matchesQuery(item, terms);
-    if (!queryOK) continue;
-    if ((filter.module === 'all' || filter.module === code) && (filter.priority === 'all' || filter.priority === item.priority)) {
-      statusCounts.all += 1;
-      statusCounts[status] += 1;
-    }
-    if ((filter.module === 'all' || filter.module === code) && (filter.status === 'all' || filter.status === status)) {
-      priorityCounts.all += 1;
-      priorityCounts[item.priority] += 1;
-    }
+    counts.all += 1;
+    counts[status] += 1;
   }
-  document.querySelectorAll('[data-status-count]').forEach((element) => {
-    const key = element.dataset.statusCount;
-    if (key in statusCounts) element.textContent = fmtNum(statusCounts[key]);
-  });
-  document.querySelectorAll('[data-priority-count]').forEach((element) => {
-    const key = element.dataset.priorityCount;
-    if (key in priorityCounts) element.textContent = fmtNum(priorityCounts[key]);
+  refs.statusTabs.querySelectorAll('[data-count-status]').forEach((element) => {
+    const key = element.dataset.countStatus;
+    if (key in counts) element.textContent = fmtNum(counts[key]);
   });
 }
-function applyFilters() {
-  const terms = termsOfQuery();
+function breakpointSelection() {
+  const visible = getVisibleCases();
+  if (selectedId && visible.some((item) => item.id === selectedId)) return false;
+  if (desktopQuery.matches && currentView === 'tasks') selectedId = visible[0] ? visible[0].id : null;
+  else selectedId = null;
+  return true;
+}
+function refreshList(options = {}) {
+  const terms = queryTerms();
   const visibleByModule = {};
-  let visible = 0;
+  let visibleCount = 0;
   for (const item of DATA.cases) {
     const code = MODULE_BY_NAME.get(item.module).code;
-    const show = (filter.module === 'all' || filter.module === code)
-      && (filter.priority === 'all' || filter.priority === item.priority)
-      && (filter.status === 'all' || filter.status === statusOf(item.id))
-      && matchesQuery(item, terms);
-    const row = document.getElementById(`case-${item.id}`);
+    const show = matchesAllFilters(item, terms);
+    const row = rowEls.get(item.id);
     if (row) row.hidden = !show;
     if (show) {
-      visible += 1;
+      visibleCount += 1;
       visibleByModule[code] = (visibleByModule[code] || 0) + 1;
     }
   }
   for (const module of DATA.modules) {
-    const group = refs.sections.querySelector(`.group[data-module="${module.code}"]`);
+    const group = moduleGroupEls.get(module.code);
     if (group) group.hidden = !visibleByModule[module.code];
   }
-  refs.emptyState.hidden = visible > 0;
-  refs.resultCount.textContent = `显示 ${fmtNum(visible)} / ${fmtNum(DATA.cases.length)} 条`;
+  refs.listCount.textContent = `显示 ${fmtNum(visibleCount)} / ${fmtNum(DATA.cases.length)} 条`;
+  refs.listEmpty.hidden = visibleCount > 0;
+  refs.listCount.setAttribute('data-visible', String(visibleCount));
+  if (options.resetScroll) refs.listScroll.scrollTop = 0;
   updateFilterControls();
   updateFacetCounts();
+  if (options.ensureSelection) {
+    breakpointSelection();
+    renderSelectionUi();
+  } else if (selectedId) {
+    updatePanelNavigation();
+  }
+  return visibleCount;
 }
 function resetFilterState() {
   filter.status = 'all';
@@ -2793,197 +2638,301 @@ function resetFilterState() {
   filter.q = '';
   refs.searchInput.value = '';
 }
-function clearFilters(options = {}) {
-  resetFilterState();
-  applyFilters();
+function onFiltersChanged() {
+  refreshList({ ensureSelection: true, resetScroll: true });
   syncUrl();
-  if (options.focusSearch) refs.searchInput.focus({ preventScroll: true });
 }
-function readUrlState() {
-  let params;
-  try { params = new URLSearchParams(location.search); } catch { return { caseId: null, ref: null }; }
-  const status = params.get('status');
-  const priority = params.get('priority');
-  const module = params.get('module');
-  const q = params.get('q');
-  if (status && STATUS_FILTER_KEYS.includes(status)) filter.status = status;
-  if (priority && PRIORITY_KEYS.includes(priority)) filter.priority = priority;
-  if (module && (module === 'all' || DATA.modules.some((entry) => entry.code === module))) filter.module = module;
-  if (typeof q === 'string') filter.q = q;
-  const caseId = params.get('case');
-  const ref = params.get('ref');
-  return {
-    caseId: caseId && CASE_BY_ID.has(caseId) ? caseId : null,
-    ref: ref && REF_TABS.includes(ref) ? ref : null,
-  };
+function clearFilters(focusSearch = false) {
+  resetFilterState();
+  onFiltersChanged();
+  if (focusSearch) refs.searchInput.focus({ preventScroll: true });
+}
+
+/* ---------- summary ---------- */
+function countAllStatuses() {
+  const counts = { all: DATA.cases.length, todo: 0, pass: 0, fail: 0, blocked: 0 };
+  for (const item of DATA.cases) counts[statusOf(item.id)] += 1;
+  return counts;
+}
+function moduleCounts(moduleName) {
+  const counts = { todo: 0, pass: 0, fail: 0, blocked: 0 };
+  for (const item of DATA.cases) {
+    if (moduleName && item.module !== moduleName) continue;
+    counts[statusOf(item.id)] += 1;
+  }
+  return counts;
+}
+function updateSummary() {
+  const counts = countAllStatuses();
+  const done = counts.pass + counts.fail;
+  const pct = counts.all ? Math.round((done / counts.all) * 100) : 0;
+  refs.completionPct.textContent = `${fmtNum(pct)}%`;
+  refs.doneCount.textContent = fmtNum(done);
+  refs.progressFill.style.width = `${pct}%`;
+  refs.progressMeter.setAttribute('aria-valuenow', String(pct));
+  refs.countPass.textContent = fmtNum(counts.pass);
+  refs.countFail.textContent = fmtNum(counts.fail);
+  refs.countBlocked.textContent = fmtNum(counts.blocked);
+  refs.countTodo.textContent = fmtNum(counts.todo);
+  for (const module of DATA.modules) {
+    const local = moduleCounts(module.name);
+    const total = module.count;
+    const doneLocal = local.pass + local.fail;
+    const group = moduleGroupEls.get(module.code);
+    if (!group) continue;
+    const countEl = group.querySelector('[data-module-count]');
+    const bar = group.querySelector('.module-bar');
+    if (countEl) countEl.textContent = `${fmtNum(doneLocal)} / ${fmtNum(total)}`;
+    setBar(bar, local);
+    const progressEl = group.querySelector('.module-progress');
+    if (progressEl) progressEl.title = `通过 ${local.pass}，失败 ${local.fail}，阻塞 ${local.blocked}，待测 ${local.todo}`;
+  }
+}
+
+/* ---------- rows, selection, panel ---------- */
+function syncTaskRow(id) {
+  const row = rowEls.get(id);
+  const item = CASE_BY_ID.get(id);
+  if (!row || !item) return;
+  const status = statusOf(id);
+  row.dataset.state = status;
+  row.title = item.op;
+  const icon = row.querySelector('.row-state-icon');
+  if (icon) icon.innerHTML = STATUS_ICON[status];
+  const statusText = row.querySelector('.row-status-text');
+  if (statusText) {
+    statusText.textContent = STATUS_LABEL[status];
+    statusText.className = `row-status-text state-${status}`;
+  }
+  const noteEl = row.querySelector('.row-note');
+  if (noteEl) noteEl.hidden = !hasNote(id);
+}
+function syncAllRows() {
+  for (const item of DATA.cases) syncTaskRow(item.id);
+}
+function findNextPendingTarget() {
+  const visible = getVisibleCases();
+  const pending = visible.filter((item) => statusOf(item.id) === 'todo');
+  if (!pending.length) return null;
+  const start = visible.findIndex((item) => item.id === selectedId);
+  if (start === -1) return pending[0];
+  for (let step = 1; step <= visible.length; step += 1) {
+    const candidate = visible[(start + step) % visible.length];
+    if (candidate.id !== selectedId && statusOf(candidate.id) === 'todo') return candidate;
+  }
+  return null;
+}
+function updatePanelNavigation() {
+  const visible = getVisibleCases();
+  const index = visible.findIndex((item) => item.id === selectedId);
+  if (index === -1) {
+    refs.panelPos.textContent = visible.length ? `筛选外 · 共 ${fmtNum(visible.length)} 条` : '无可见用例';
+    refs.panelPos.title = '当前用例不在当前筛选结果中';
+  } else {
+    refs.panelPos.textContent = `${fmtNum(index + 1)} / ${fmtNum(visible.length)}`;
+    refs.panelPos.title = '当前筛选结果中的位置';
+  }
+  const canStep = !(visible.length === 0 || (visible.length === 1 && index !== -1));
+  refs.prevCase.disabled = !canStep;
+  refs.nextCase.disabled = !canStep;
+  const pendingTarget = findNextPendingTarget();
+  refs.nextPending.disabled = !pendingTarget;
+  refs.nextPending.title = pendingTarget ? '跳到当前筛选结果中的下一条待测用例' : '当前筛选结果中没有其他待测用例';
+}
+function renderInspector() {
+  const item = selectedId ? CASE_BY_ID.get(selectedId) : null;
+  if (!item) return;
+  const module = MODULE_BY_NAME.get(item.module);
+  const entry = store.cases[item.id] || {};
+  const status = statusOf(item.id);
+  refs.panelModuleCode.textContent = module.code;
+  refs.panelModuleName.textContent = module.name;
+  refs.panelCaseId.textContent = item.id;
+  refs.panelPriority.textContent = item.priority;
+  refs.panelPriority.className = `tag-pri pri-${item.priority.toLowerCase()}`;
+  refs.panelStatus.className = `tag-status state-${status}`;
+  refs.panelStatus.innerHTML = `${STATUS_ICON[status]}<span>${STATUS_LABEL[status]}</span>`;
+  refs.taskTitle.textContent = item.op;
+  refs.taskExpected.textContent = item.expected;
+  refs.resultButtons.forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.status === status));
+  });
+  refs.resultHint.hidden = status !== 'fail' && status !== 'blocked';
+  refs.caseTester.value = entry.tester || '';
+  refs.caseDate.value = parseISODate(entry.date) ? entry.date : '';
+  refs.caseNote.value = entry.note || '';
+  updatePanelNavigation();
+}
+function isPanelModal() {
+  try { return refs.taskPanel.matches(':modal'); } catch { return false; }
+}
+function syncBodyLock() {
+  const locked = Boolean(refs.confirmDialog.open || (refs.taskPanel.open && isPanelModal()));
+  document.body.classList.toggle('modal-open', locked);
+}
+function showDockedPanel() {
+  if (refs.taskPanel.open) return;
+  const active = document.activeElement;
+  refs.taskPanel.show();
+  if (active && active !== document.body && !refs.taskPanel.contains(active) && document.contains(active) && typeof active.focus === 'function') {
+    active.focus({ preventScroll: true });
+  } else if (refs.taskPanel.contains(document.activeElement)) {
+    document.body.focus({ preventScroll: true });
+  }
+}
+function renderSelectionUi() {
+  rowEls.forEach((row, id) => {
+    row.setAttribute('aria-current', id === selectedId ? 'true' : 'false');
+  });
+  const item = selectedId ? CASE_BY_ID.get(selectedId) : null;
+  if (item) renderInspector();
+  if (currentView !== 'tasks') {
+    if (refs.taskPanel.open) refs.taskPanel.close();
+    return;
+  }
+  updatePanelNavigation();
+  if (desktopQuery.matches) {
+    if (selectedId) {
+      refs.taskEmpty.hidden = true;
+      if (!refs.taskPanel.open) showDockedPanel();
+    } else {
+      if (refs.taskPanel.open) refs.taskPanel.close();
+      refs.taskEmpty.hidden = false;
+    }
+  } else {
+    refs.taskEmpty.hidden = true;
+  }
+  syncBodyLock();
+}
+function openTaskModal() {
+  if (!selectedId || currentView !== 'tasks' || desktopQuery.matches) return;
+  if (refs.taskPanel.open) refs.taskPanel.close();
+  refs.taskPanel.showModal();
+  syncBodyLock();
+  syncUrl();
+  requestAnimationFrame(() => {
+    if (refs.taskPanel.open) refs.taskTitle.focus({ preventScroll: true });
+  });
+}
+function chooseCase(id) {
+  if (!CASE_BY_ID.has(id)) return;
+  selectedId = id;
+  renderSelectionUi();
+  if (desktopQuery.matches && currentView === 'tasks') {
+    const row = rowEls.get(id);
+    if (row && !row.hidden) row.scrollIntoView({ block: 'nearest' });
+  }
+  syncUrl();
+}
+function stepCase(direction) {
+  const visible = getVisibleCases();
+  if (!visible.length) return;
+  const index = visible.findIndex((item) => item.id === selectedId);
+  let nextIndex;
+  if (index === -1) nextIndex = direction > 0 ? 0 : visible.length - 1;
+  else nextIndex = (index + direction + visible.length) % visible.length;
+  chooseCase(visible[nextIndex].id);
+}
+function setStatus(id, value) {
+  if (!CASE_BY_ID.has(id) || !STATUS_KEYS.includes(value)) return;
+  const entry = ensureEntry(id);
+    if (value === 'todo') delete entry.status;
+  else entry.status = value;
+  if (value !== 'todo') applyDefaultsToEntry(id);
+  cleanupEntry(id);
+  persist();
+  updateSummary();
+  syncTaskRow(id);
+  refreshList({ ensureSelection: false });
+  if (selectedId === id) renderInspector();
+  syncUrl();
+}
+function onRecordInput(field) {
+  if (!selectedId) return;
+  const entry = ensureEntry(selectedId);
+  const value = field === 'tester' ? refs.caseTester.value : field === 'date' ? refs.caseDate.value : refs.caseNote.value;
+  if (field === 'date') {
+    if (parseISODate(value)) entry.date = value;
+    else delete entry.date;
+  } else if (value.trim()) {
+    entry[field] = value;
+  } else {
+    delete entry[field];
+  }
+  cleanupEntry(selectedId);
+  syncTaskRow(selectedId);
+  refreshList({ ensureSelection: false });
+  schedulePersist();
+}
+function closePanel() {
+  if (refs.taskPanel.open) refs.taskPanel.close();
+}
+
+/* ---------- views and URL ---------- */
+function applyViewUi() {
+  refs.viewTabs.forEach((tab) => {
+    const active = tab.dataset.view === currentView;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  refs.viewEls.forEach((view) => {
+    const active = view.dataset.view === currentView;
+    view.hidden = !active;
+    view.classList.toggle('is-active', active);
+  });
+}
+function switchView(view, options = {}) {
+  if (!VIEW_KEYS.includes(view) || view === currentView) return;
+  if (refs.taskPanel.open) refs.taskPanel.close();
+  currentView = view;
+  applyViewUi();
+  if (view === 'tasks') {
+    if (desktopQuery.matches) {
+      breakpointSelection();
+      renderSelectionUi();
+    } else {
+      renderSelectionUi();
+    }
+  } else {
+    refs.taskEmpty.hidden = true;
+    const section = refs.viewEls.find((el) => el.dataset.view === view);
+    if (section) section.scrollTop = 0;
+  }
+  if (options.focusTab) {
+    const tab = refs.viewTabs.find((item) => item.dataset.view === view);
+    if (tab) tab.focus({ preventScroll: true });
+  }
+  syncBodyLock();
+  syncUrl();
 }
 function syncUrl() {
   const params = new URLSearchParams();
+  if (currentView !== 'tasks') params.set('view', currentView);
   if (filter.status !== 'all') params.set('status', filter.status);
   if (filter.priority !== 'all') params.set('priority', filter.priority);
   if (filter.module !== 'all') params.set('module', filter.module);
   if (filter.q.trim()) params.set('q', filter.q.trim());
-  if (recordCaseId) params.set('case', recordCaseId);
-  if (refs.refDialog.open) params.set('ref', activeRefTab);
+  const modalVisible = refs.taskPanel.open && isPanelModal();
+  if (selectedId && currentView === 'tasks' && (desktopQuery.matches || modalVisible)) params.set('case', selectedId);
   try {
     const url = new URL(location.href);
     url.search = params.toString();
     history.replaceState(null, '', url.href);
   } catch {
-    /* file:// in some browsers disallows history updates; filtering still works */
+    /* some file:// contexts reject history updates; filters still work */
   }
 }
 
-/* ---------- actions ---------- */
-function setStatus(id, value, options = {}) {
-  if (!CASE_BY_ID.has(id) || !STATUS_ORDER.includes(value)) return;
-  const entry = ensureCaseEntry(id);
-  if (value === 'todo') delete entry.status;
-  else entry.status = value;
-  if (value !== 'todo') applyDefaultsToEntry(id);
-  cleanupCase(id);
-  persist();
-  syncCaseRow(id);
-  updateSummary();
-  applyFilters();
-  if (!options.fromDialog && (value === 'fail' || value === 'blocked')) {
-    openRecord(id, { focusNote: true });
-  }
-}
-
-function updateRecordDialogStatus() {
-  const status = recordCaseId ? statusOf(recordCaseId) : 'todo';
-  refs.recordStatusSeg.querySelectorAll('[data-record-status]').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button.dataset.recordStatus === status));
-  });
-  refs.recordHint.hidden = status !== 'fail' && status !== 'blocked';
-}
-
-function openRecord(id, options = {}) {
-  const item = CASE_BY_ID.get(id);
-  if (!item) return;
-  if (refs.refDialog.open) closeReference();
-  applyDefaultsToEntry(id);
-  cleanupCase(id);
-  recordCaseId = id;
-  persist();
-  syncCaseRow(id);
-  const module = MODULE_BY_NAME.get(item.module);
-  refs.recordKicker.textContent = `${module.code} · ${item.module} · ${item.priority}`;
-  refs.recordTitle.textContent = `${item.id} 测试记录`;
-  refs.recordOp.textContent = item.op;
-  refs.recordExpected.textContent = item.expected;
-  const entry = store.cases[id] || {};
-  refs.recordTester.value = entry.tester || '';
-  refs.recordDate.value = parseISODate(entry.date) ? entry.date : '';
-  refs.recordNote.value = entry.note || '';
-  updateRecordDialogStatus();
-  if (!refs.recordDialog.open) refs.recordDialog.showModal();
-  syncUrl();
-  if (options.focusNote !== false && window.matchMedia('(min-width: 701px)').matches) {
-    setTimeout(() => {
-      if (!refs.recordDialog.open) return;
-      refs.recordNote.focus({ preventScroll: true });
-      const end = refs.recordNote.value.length;
-      try { refs.recordNote.setSelectionRange(end, end); } catch { /* ignore */ }
-    }, 20);
-  }
-}
-
-function closeRecordDialog() {
-  if (!refs.recordDialog.open) return;
-  refs.recordDialog.close('done');
-  finalizeRecordClose();
-}
-function finalizeRecordClose() {
-  recordCaseId = null;
-  persist();
-  applyFilters();
-  syncUrl();
-}
-function onRecordFieldChange(field) {
-  if (!recordCaseId) return;
-  const entry = ensureCaseEntry(recordCaseId);
-  const value = field === 'tester' ? refs.recordTester.value : field === 'date' ? refs.recordDate.value : refs.recordNote.value;
-  if (value) entry[field] = value;
-  else delete entry[field];
-  cleanupCase(recordCaseId);
-  syncCaseRow(recordCaseId);
-  persistSoon();
-}
-
-function selectRefTab(name, options = {}) {
-  if (!REF_TABS.includes(name)) name = 'routes';
-  activeRefTab = name;
-  refs.refTabs.querySelectorAll('[role="tab"]').forEach((tab) => {
-    const selected = tab.dataset.ref === name;
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    if (selected && options.focus) tab.focus({ preventScroll: true });
-  });
-  refs.refPanelRoutes.hidden = name !== 'routes';
-  refs.refPanelConfig.hidden = name !== 'config';
-  refs.refPanelNotes.hidden = name !== 'notes';
-  refs.refBody.scrollTop = 0;
-  if (refs.refDialog.open) syncUrl();
-}
-function openReference(tab = 'routes') {
-  if (refs.recordDialog.open) closeRecordDialog();
-  selectRefTab(tab);
-  if (!refs.refDialog.open) refs.refDialog.showModal();
-  syncUrl();
-}
-function closeReference() {
-  if (!refs.refDialog.open) return;
-  refs.refDialog.close('done');
-  finalizeRefClose();
-}
-function finalizeRefClose() {
-  persist();
-  syncUrl();
-}
-
-function locateCase(id) {
-  const item = CASE_BY_ID.get(id);
-  const row = document.getElementById(`case-${id}`);
-  if (!item || !row) return;
-  const group = row.closest('.group');
-  if (row.hidden || (group && group.hidden)) {
-    resetFilterState();
-    applyFilters();
-    syncUrl();
-  }
-  row.setAttribute('tabindex', '-1');
-  row.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
-  row.focus({ preventScroll: true });
-  row.classList.remove('is-flash');
-  void row.offsetWidth;
-  row.classList.add('is-flash');
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => row.classList.remove('is-flash'), 1400);
-}
-function scrollToContent() {
-  const toolbar = $('.toolbar');
-  if (toolbar) toolbar.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
-}
-function setModuleFilter(code) {
-  filter.module = code === 'all' ? 'all' : (filter.module === code ? 'all' : code);
-  applyFilters();
-  syncUrl();
-  scrollToContent();
-}
-
-/* ---------- reporting ---------- */
+/* ---------- report, CSV, toast, reset ---------- */
 function buildReportText() {
-  const counts = moduleCounts();
-  const total = DATA.cases.length;
-  const done = moduleDone(counts);
-  const pct = total ? Math.round((done / total) * 100) : 0;
+  const counts = countAllStatuses();
+  const done = counts.pass + counts.fail;
+  const pct = counts.all ? Math.round((done / counts.all) * 100) : 0;
   const tester = String(store.meta.tester || '').trim();
   const date = parseISODate(store.meta.date) ? store.meta.date : '';
   const lines = [
     `正式流程测试（${DATA.scope}）`,
-    `完成率 ${pct}%（${done}/${total}）｜通过 ${counts.pass}｜失败 ${counts.fail}｜阻塞 ${counts.blocked}｜待测 ${counts.todo}`,
+    `完成率 ${pct}%（${done}/${counts.all}）｜通过 ${counts.pass}｜失败 ${counts.fail}｜阻塞 ${counts.blocked}｜待测 ${counts.todo}`,
     `测试人：${tester || '—'}｜日期：${date || '—'}`,
   ];
   for (const status of ['fail', 'blocked']) {
@@ -2995,12 +2944,12 @@ function buildReportText() {
     }
     for (const item of items) {
       const entry = store.cases[item.id] || {};
-      lines.push(`${item.id} ${item.op}`);
-      lines.push(`  预期：${item.expected}`);
-      lines.push(`  实际：${String(entry.note || '').trim() || '未填写'}`);
       const meta = [];
       if (String(entry.tester || '').trim()) meta.push(`测试人：${entry.tester.trim()}`);
       if (parseISODate(entry.date)) meta.push(`日期：${entry.date}`);
+      lines.push(`${item.id} ${item.op}`);
+      lines.push(`  预期：${item.expected}`);
+      lines.push(`  实际：${String(entry.note || '').trim() || '未填写'}`);
       lines.push(`  ${meta.join('｜') || '测试人 / 日期未填写'}`);
     }
   }
@@ -3016,7 +2965,6 @@ function buildReportText() {
   }
   return lines.join('\n');
 }
-
 async function copyText(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -3024,7 +2972,7 @@ async function copyText(text) {
       return true;
     }
   } catch {
-    /* fall through to legacy path */
+    /* fall back to selection copy */
   }
   const area = document.createElement('textarea');
   area.value = text;
@@ -3039,12 +2987,11 @@ async function copyText(text) {
   area.remove();
   return ok;
 }
-
 function csvCell(value) {
   const text = String(value ?? '');
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
-function exportCsv() {
+function exportCsvFile() {
   const header = ['编号', '模块', '优先级', '测试操作', '预期结果', '测试结果', '测试人', '测试日期', '实际表现及缺陷编号'];
   const rows = DATA.cases.map((item) => {
     const entry = store.cases[item.id] || {};
@@ -3065,153 +3012,169 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   toast('CSV 已导出');
 }
-
 function toast(message) {
   refs.toast.textContent = message;
   refs.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => refs.toast.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => refs.toast.classList.remove('show'), 2400);
 }
-
-function clearAllRecords() {
+function resetAll() {
   store = blankStore();
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-  recordCaseId = null;
-  refs.defaultTester.value = store.meta.tester;
-  refs.defaultDate.value = store.meta.date;
+  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  refs.roundTester.value = store.meta.tester;
+  refs.roundDate.value = store.meta.date;
   resetFilterState();
-  DATA.cases.forEach((item) => syncCaseRow(item.id));
+  selectedId = null;
   renderReferences();
+  syncAllRows();
   updateSummary();
-  applyFilters();
+  refreshList({ ensureSelection: false });
+  if (currentView === 'tasks') {
+    if (desktopQuery.matches) selectedId = getVisibleCases()[0]?.id || null;
+    renderSelectionUi();
+  }
   persist();
   syncUrl();
-  if (refs.confirmDialog.open) refs.confirmDialog.close('reset');
+  if (refs.confirmDialog.open) refs.confirmDialog.close();
+  syncBodyLock();
   toast('已清空全部记录');
-}
-
-/* ---------- topbar metrics ---------- */
-function syncTopbarHeight() {
-  const sticky = window.matchMedia('(min-width: 1000px)').matches;
-  const height = sticky ? Math.ceil(refs.topbar.getBoundingClientRect().height) : 0;
-  document.documentElement.style.setProperty('--topbar-h', `${height}px`);
 }
 
 /* ---------- events ---------- */
 function bindEvents() {
-  refs.sections.addEventListener('click', (event) => {
-    const statusButton = event.target.closest('button[data-action="status"]');
-    if (statusButton) {
-      setStatus(statusButton.dataset.id, statusButton.dataset.value);
-      return;
-    }
-    const recordButton = event.target.closest('button[data-action="record"]');
-    if (recordButton) openRecord(recordButton.dataset.id);
+  refs.viewSwitch.addEventListener('click', (event) => {
+    const tab = event.target.closest('.view-tab');
+    if (tab) switchView(tab.dataset.view);
+  });
+  refs.viewSwitch.addEventListener('keydown', (event) => {
+    const tab = event.target.closest('.view-tab');
+    if (!tab) return;
+    const index = VIEW_KEYS.indexOf(tab.dataset.view);
+    let next = null;
+    if (event.key === 'ArrowRight') next = (index + 1) % VIEW_KEYS.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + VIEW_KEYS.length) % VIEW_KEYS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = VIEW_KEYS.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    switchView(VIEW_KEYS[next], { focusTab: true });
   });
 
-  refs.rail.addEventListener('click', (event) => {
-    const cell = event.target.closest('button[data-action="locate"]');
-    if (cell) locateCase(cell.dataset.id);
+  refs.taskGroups.addEventListener('click', (event) => {
+    const row = event.target.closest('.task-row');
+    if (!row) return;
+    chooseCase(row.dataset.caseId);
+    if (!desktopQuery.matches) openTaskModal();
+  });
+  refs.taskGroups.addEventListener('keydown', (event) => {
+    if (!desktopQuery.matches) return;
+    const row = event.target.closest('.task-row');
+    if (!row) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const rows = [...refs.taskGroups.querySelectorAll('.task-row')].filter((item) => !item.hidden && !item.closest('.module-group').hidden);
+    const index = rows.indexOf(row);
+    if (index === -1) return;
+    let nextIndex = index;
+    if (event.key === 'ArrowDown') nextIndex = Math.min(rows.length - 1, index + 1);
+    else if (event.key === 'ArrowUp') nextIndex = Math.max(0, index - 1);
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = rows.length - 1;
+    if (nextIndex === index) return;
+    event.preventDefault();
+    const nextRow = rows[nextIndex];
+    chooseCase(nextRow.dataset.caseId);
+    nextRow.focus({ preventScroll: true });
+    nextRow.scrollIntoView({ block: 'nearest' });
   });
 
-  refs.moduleNav.addEventListener('click', (event) => {
-    const button = event.target.closest('.module-item');
-    if (button) setModuleFilter(button.dataset.module);
-  });
-
-  refs.moduleSelect.addEventListener('change', () => {
-    filter.module = refs.moduleSelect.value;
-    applyFilters();
-    syncUrl();
-    scrollToContent();
-  });
-
-  refs.statusFilters.addEventListener('click', (event) => {
+  refs.statusTabs.addEventListener('click', (event) => {
     const button = event.target.closest('[data-filter-status]');
     if (!button) return;
     filter.status = button.dataset.filterStatus;
-    applyFilters();
-    syncUrl();
+    onFiltersChanged();
   });
-
-  document.querySelectorAll('[data-filter-priority]').forEach((button) => {
+  refs.priorityBtns.forEach((button) => {
     button.addEventListener('click', () => {
       filter.priority = button.dataset.filterPriority;
-      applyFilters();
-      syncUrl();
+      onFiltersChanged();
     });
   });
-
+  refs.moduleFilter.addEventListener('change', () => {
+    filter.module = refs.moduleFilter.value;
+    onFiltersChanged();
+  });
   const onSearch = () => {
     filter.q = refs.searchInput.value;
-    applyFilters();
-    syncUrl();
+    onFiltersChanged();
   };
   refs.searchInput.addEventListener('input', onSearch);
   refs.searchInput.addEventListener('search', onSearch);
   refs.searchClear.addEventListener('click', () => {
     filter.q = '';
     refs.searchInput.value = '';
-    applyFilters();
-    syncUrl();
+    onFiltersChanged();
     refs.searchInput.focus({ preventScroll: true });
   });
-  refs.clearFiltersBtn.addEventListener('click', () => clearFilters({ focusSearch: true }));
-  refs.emptyState.addEventListener('click', (event) => {
-    if (event.target.closest('[data-clear-filters]')) clearFilters({ focusSearch: true });
-  });
+  refs.clearFilters.addEventListener('click', () => clearFilters(true));
+  refs.emptyClear.addEventListener('click', () => clearFilters(true));
 
-  refs.defaultTester.addEventListener('input', () => {
-    store.meta.tester = refs.defaultTester.value;
-    persistSoon();
+  refs.roundTester.addEventListener('input', () => {
+    store.meta.tester = refs.roundTester.value;
+    schedulePersist();
   });
-  refs.defaultDate.addEventListener('input', () => {
-    store.meta.date = parseISODate(refs.defaultDate.value) ? refs.defaultDate.value : '';
-    persistSoon();
+  refs.roundDate.addEventListener('input', () => {
+    store.meta.date = parseISODate(refs.roundDate.value) ? refs.roundDate.value : '';
+    schedulePersist();
   });
-  refs.defaultTester.addEventListener('change', persist);
-  refs.defaultDate.addEventListener('change', persist);
+  refs.roundTester.addEventListener('change', persist);
+  refs.roundDate.addEventListener('change', persist);
 
-  refs.recordClose.addEventListener('click', closeRecordDialog);
-  refs.recordDone.addEventListener('click', closeRecordDialog);
-  refs.recordStatusSeg.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-record-status]');
-    if (!button || !recordCaseId) return;
-    const value = button.dataset.recordStatus;
-    setStatus(recordCaseId, value, { fromDialog: true });
-    updateRecordDialogStatus();
-    if ((value === 'fail' || value === 'blocked') && !refs.recordNote.value.trim()) {
-      refs.recordNote.focus({ preventScroll: true });
+  refs.resultButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      if (selectedId) setStatus(selectedId, button.dataset.status);
+    });
+  });
+  refs.caseTester.addEventListener('input', () => onRecordInput('tester'));
+  refs.caseDate.addEventListener('input', () => onRecordInput('date'));
+  refs.caseNote.addEventListener('input', () => onRecordInput('note'));
+  refs.caseTester.addEventListener('change', persist);
+  refs.caseDate.addEventListener('change', persist);
+  refs.caseNote.addEventListener('change', persist);
+
+  refs.prevCase.addEventListener('click', () => stepCase(-1));
+  refs.nextCase.addEventListener('click', () => stepCase(1));
+  refs.nextPending.addEventListener('click', () => {
+    const target = findNextPendingTarget();
+    if (target) chooseCase(target.id);
+  });
+  refs.panelClose.addEventListener('click', closePanel);
+
+  refs.taskPanel.addEventListener('click', (event) => {
+    if (desktopQuery.matches || event.target !== refs.taskPanel) return;
+    const rect = refs.taskPanel.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+      refs.taskPanel.close();
     }
   });
-  refs.recordTester.addEventListener('input', () => onRecordFieldChange('tester'));
-  refs.recordDate.addEventListener('input', () => onRecordFieldChange('date'));
-  refs.recordNote.addEventListener('input', () => onRecordFieldChange('note'));
-  refs.recordTester.addEventListener('change', persist);
-  refs.recordDate.addEventListener('change', persist);
-  refs.recordNote.addEventListener('change', persist);
-  refs.recordDialog.addEventListener('close', finalizeRecordClose);
+  refs.taskPanel.addEventListener('close', () => {
+    syncBodyLock();
+    if (refs.taskPanel.open) return;
+    syncUrl();
+  });
+  desktopQuery.addEventListener('change', (event) => {
+    if (event.matches) {
+      if (refs.taskPanel.open) refs.taskPanel.close();
+      if (currentView === 'tasks') {
+        breakpointSelection();
+        renderSelectionUi();
+      }
+    } else {
+      if (refs.taskPanel.open) refs.taskPanel.close();
+      syncBodyLock();
+      syncUrl();
+    }
+  });
 
-  refs.refBtn.addEventListener('click', () => openReference('routes'));
-  refs.refClose.addEventListener('click', closeReference);
-  refs.refDone.addEventListener('click', closeReference);
-  refs.refTabs.addEventListener('click', (event) => {
-    const tab = event.target.closest('[role="tab"]');
-    if (tab) selectRefTab(tab.dataset.ref);
-  });
-  refs.refTabs.addEventListener('keydown', (event) => {
-    const tab = event.target.closest('[role="tab"]');
-    if (!tab) return;
-    const current = REF_TABS.indexOf(activeRefTab);
-    let next = null;
-    if (event.key === 'ArrowRight') next = (current + 1) % REF_TABS.length;
-    else if (event.key === 'ArrowLeft') next = (current - 1 + REF_TABS.length) % REF_TABS.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = REF_TABS.length - 1;
-    if (next === null) return;
-    event.preventDefault();
-    selectRefTab(REF_TABS[next], { focus: true });
-  });
   refs.elixirBody.addEventListener('input', (event) => {
     const input = event.target.closest('.elixir-input');
     if (!input) return;
@@ -3220,58 +3183,66 @@ function bindEvents() {
     const value = input.value.trim();
     if (value === '') delete store.elixir[key];
     else store.elixir[key] = value;
-    persistSoon();
+    schedulePersist();
   });
   refs.elixirBody.addEventListener('change', persist);
-  refs.refDialog.addEventListener('close', finalizeRefClose);
 
-  for (const dialog of [refs.recordDialog, refs.refDialog, refs.confirmDialog]) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target === dialog) dialog.close('backdrop');
-    });
-  }
-
-  refs.resetBtn.addEventListener('click', () => {
-    if (!refs.confirmDialog.open) refs.confirmDialog.showModal();
+  refs.resetRecords.addEventListener('click', () => {
+    if (!refs.confirmDialog.open) {
+      refs.confirmDialog.showModal();
+      syncBodyLock();
+    }
   });
-  refs.confirmCancel.addEventListener('click', () => refs.confirmDialog.close('cancel'));
-  refs.confirmReset.addEventListener('click', clearAllRecords);
+  refs.confirmCancel.addEventListener('click', () => refs.confirmDialog.close());
+  refs.confirmReset.addEventListener('click', resetAll);
+  refs.confirmDialog.addEventListener('close', syncBodyLock);
+  refs.confirmDialog.addEventListener('click', (event) => {
+    if (event.target === refs.confirmDialog) refs.confirmDialog.close();
+  });
 
-  refs.copyBtn.addEventListener('click', async () => {
+  refs.copyReport.addEventListener('click', async () => {
     const text = buildReportText();
     const ok = await copyText(text);
     if (ok) toast('报告已复制');
     else window.prompt('自动复制失败，请手动复制：', text);
   });
-  refs.csvBtn.addEventListener('click', exportCsv);
-
-  window.addEventListener('popstate', () => {
-    resetFilterState();
-    readUrlState();
-    refs.searchInput.value = filter.q;
-    applyFilters();
-  });
-  window.addEventListener('resize', syncTopbarHeight);
-  if (window.ResizeObserver) new ResizeObserver(syncTopbarHeight).observe(refs.topbar);
-  if (reduceMotion.addEventListener) reduceMotion.addEventListener('change', syncTopbarHeight);
+  refs.exportCsv.addEventListener('click', exportCsvFile);
 }
 
 /* ---------- init ---------- */
 function init() {
-  const urlState = readUrlState();
-  refs.defaultTester.value = store.meta.tester;
-  refs.defaultDate.value = store.meta.date;
-  refs.searchInput.value = filter.q;
+  store = loadStore();
+  readUrlState();
   buildChrome();
-  renderReferences();
-  DATA.cases.forEach((item) => syncCaseRow(item.id));
   bindEvents();
+  applyViewUi();
   updateSummary();
-  applyFilters();
-  updateStorageState();
-  syncTopbarHeight();
-  if (urlState.caseId) openRecord(urlState.caseId);
-  else if (urlState.ref) openReference(urlState.ref);
+  syncAllRows();
+  refreshList({ ensureSelection: false });
+  if (currentView === 'tasks') {
+    if (requestedCaseId) {
+      if (!isCaseVisible(requestedCaseId)) {
+        resetFilterState();
+        refreshList({ ensureSelection: false });
+      }
+      selectedId = requestedCaseId;
+      renderSelectionUi();
+      if (!desktopQuery.matches) openTaskModal();
+    } else {
+      if (desktopQuery.matches) {
+        selectedId = getVisibleCases()[0]?.id || null;
+      }
+      renderSelectionUi();
+    }
+  } else {
+    renderSelectionUi();
+  }
+  updateStorageIndicator();
+  if (!storageOK) {
+    toast('浏览器限制了本地存储，刷新后会丢失记录');
+    storageWarningShown = true;
+  }
+  syncUrl();
 }
 
 init();
