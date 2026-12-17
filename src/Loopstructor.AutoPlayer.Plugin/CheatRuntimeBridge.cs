@@ -339,6 +339,8 @@ internal sealed class CheatRuntimeBridge
     private Type? _basicAiType;
     private Type? _basicAgentType;
     private Type? _battleSystemType;
+    private Type? _attackBehaviourType;
+    private Type? _agentCreatorBehaviourType;
     private Type? _battleManagerType;
     private Type? _damageReceiverType;
     private Type? _battleRuntimeHandleType;
@@ -484,6 +486,8 @@ internal sealed class CheatRuntimeBridge
         _basicAiType = Require("BasicAI");
         _basicAgentType = Require("MetroTD.AISystem.BasicAgent");
         _battleSystemType = Require("MetroTD.BattleSystem.BattleSystem");
+        _attackBehaviourType = FindType("MetroTD.BattleSystem.AttackBehaviour");
+        _agentCreatorBehaviourType = FindType("MetroTD.BattleSystem.BasicAgentCreatorBehaviour");
         _battleManagerType = Require("MetroTD.BattleSystem.BattleManager");
         _damageReceiverType = Require("MetroTD.BattleSystem.DamageReceiver");
         _battleRuntimeHandleType = Require("MetroTD.BattleSystem.BattleSystemRuntimeHandle");
@@ -4584,15 +4588,215 @@ internal sealed class CheatRuntimeBridge
                     parameter.Value,
                     parameter.BaseValue,
                     minimum,
-                    MaxAttributeMagnitude));
-            }
+                MaxAttributeMagnitude));
         }
+    }
 
-        Vector3 position = owner.transform.position;
+    if (!isEnemy)
+    {
+        AppendSummonAttributes(owner, result);
+    }
+
+    Vector3 position = owner.transform.position;
         result.Add(AttributeData("positionX", "位置 X", "float", position.x, position.x, -MaxCoordinateMagnitude, MaxCoordinateMagnitude));
         result.Add(AttributeData("positionY", "位置 Y", "float", position.y, position.y, -MaxCoordinateMagnitude, MaxCoordinateMagnitude));
         result.Add(AttributeData("positionZ", "位置 Z", "float", position.z, position.z, -MaxCoordinateMagnitude, MaxCoordinateMagnitude));
         return result;
+    }
+
+    private void AppendSummonAttributes(Component owner, JArray result)
+    {
+        List<object> behaviours = ReadSummonBehaviours(owner);
+        bool multiple = behaviours.Count > 1;
+        foreach (object behaviour in behaviours)
+        {
+            if (GetMember(behaviour, "parameters") is not IDictionary parameters) continue;
+            int behaviourInstanceId = GetBehaviourInstanceId(behaviour);
+            if (behaviourInstanceId == 0) continue;
+
+            List<NumericParameter> numeric = new();
+            foreach (DictionaryEntry entry in parameters)
+            {
+                string key = entry.Key?.ToString() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(key) || !TryParseBattleMemoryId(key, out _)) continue;
+                if (!TryReadParameter(entry.Value, out NumericParameter? parameter)) continue;
+                parameter!.Key = key;
+                numeric.Add(parameter);
+            }
+
+            numeric.Sort((left, right) => string.Compare(left.Key, right.Key, StringComparison.Ordinal));
+            string behaviourLabel = FormatSummonBehaviourLabel(behaviour.GetType().Name);
+            string prefix = multiple
+                ? "召唤 · " + behaviourLabel + " · "
+                : "召唤物 · ";
+            string groupId = "summon:" + behaviourInstanceId.ToString(CultureInfo.InvariantCulture);
+            foreach (NumericParameter parameter in numeric)
+            {
+                double minimum = string.Equals(parameter.Key, "health", StringComparison.Ordinal)
+                    ? 1d
+                    : -MaxAttributeMagnitude;
+                JObject attribute = AttributeData(
+                    groupId + ":" + parameter.Key,
+                    prefix + ResolveAttributeDisplayName(parameter.Key),
+                    parameter.Kind,
+                    parameter.Value,
+                    parameter.BaseValue,
+                    minimum,
+                    MaxAttributeMagnitude);
+                attribute["group"] = "summon";
+                attribute["groupId"] = groupId;
+                attribute["groupLabel"] = "召唤物属性";
+                result.Add(attribute);
+            }
+        }
+    }
+
+    private List<object> ReadSummonBehaviours(Component owner)
+    {
+        List<object> result = new();
+        if (_attackBehaviourType == null || _agentCreatorBehaviourType == null) return result;
+        object? battleSystem = owner.GetComponent(_battleSystemType!);
+        object? sender = battleSystem == null ? null : GetMember(battleSystem, "AttackSender");
+        if (sender == null || GetMember(sender, "attackBehaviours") is not IEnumerable behaviours) return result;
+
+        HashSet<int> seen = new();
+        foreach (object? item in behaviours)
+        {
+            if (item == null || !_attackBehaviourType.IsInstanceOfType(item) ||
+                !_agentCreatorBehaviourType.IsInstanceOfType(item)) continue;
+            int instanceId = GetBehaviourInstanceId(item);
+            if (instanceId != 0 && !seen.Add(instanceId)) continue;
+            result.Add(item);
+        }
+
+        result.Sort((left, right) =>
+        {
+            int compare = string.Compare(left.GetType().Name, right.GetType().Name, StringComparison.Ordinal);
+            return compare != 0
+                ? compare
+                : GetBehaviourInstanceId(left).CompareTo(GetBehaviourInstanceId(right));
+        });
+        return result;
+    }
+
+    private static int GetBehaviourInstanceId(object behaviour) =>
+        behaviour is UnityEngine.Object unityObject ? unityObject.GetInstanceID() : 0;
+
+    private static string FormatSummonBehaviourLabel(string typeName)
+    {
+        if (string.IsNullOrWhiteSpace(typeName)) return "召唤行为";
+        const string uavPrefix = "UAV_";
+        const string behaviourSuffix = "_Behaviour";
+        if (typeName.StartsWith(uavPrefix, StringComparison.Ordinal) &&
+            typeName.EndsWith(behaviourSuffix, StringComparison.Ordinal))
+        {
+            string suffix = typeName.Substring(
+                uavPrefix.Length,
+                typeName.Length - uavPrefix.Length - behaviourSuffix.Length);
+            return "无人机 " + suffix;
+        }
+
+        if (string.Equals(typeName, "Vehicle_FriendlyAgentCreatorBehaviour", StringComparison.Ordinal))
+            return "友方单位";
+        return typeName.EndsWith("Behaviour", StringComparison.Ordinal)
+            ? typeName.Substring(0, typeName.Length - "Behaviour".Length).TrimEnd('_')
+            : typeName;
+    }
+
+    private static bool TryParseSummonAttributeId(
+        string attributeId,
+        out int behaviourInstanceId,
+        out string memoryId)
+    {
+        const string prefix = "summon:";
+        behaviourInstanceId = 0;
+        memoryId = string.Empty;
+        if (string.IsNullOrEmpty(attributeId) || !attributeId.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        int split = attributeId.LastIndexOf(':');
+        if (split <= prefix.Length || split >= attributeId.Length - 1) return false;
+        if (!int.TryParse(
+                attributeId.Substring(prefix.Length, split - prefix.Length),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out behaviourInstanceId))
+        {
+            return false;
+        }
+
+        memoryId = attributeId.Substring(split + 1);
+        return memoryId.Length > 0;
+    }
+
+    private JObject ModifySummonAttribute(
+        Component owner,
+        string attributeId,
+        int behaviourInstanceId,
+        string memoryId,
+        double value)
+    {
+        if (!TryParseBattleMemoryId(memoryId, out _))
+            throw new InvalidOperationException("召唤物属性不在允许的 BattleMemoryEnum 白名单中。");
+        if (Math.Abs(value) > MaxAttributeMagnitude)
+            throw new InvalidOperationException("属性值超出允许范围。");
+
+        object? behaviour = ReadSummonBehaviours(owner)
+            .FirstOrDefault(item => GetBehaviourInstanceId(item) == behaviourInstanceId);
+        if (behaviour == null)
+            throw new InvalidOperationException("目标战车当前没有这个召唤行为：" + attributeId + "。");
+        if (GetMember(behaviour, "parameters") is not IDictionary parameters)
+            throw new InvalidOperationException("目标召唤行为没有可编辑的参数。");
+
+        object? parameter = null;
+        foreach (DictionaryEntry entry in parameters)
+        {
+            if (!string.Equals(entry.Key?.ToString(), memoryId, StringComparison.Ordinal)) continue;
+            parameter = entry.Value;
+            break;
+        }
+
+        if (!TryReadParameter(parameter, out NumericParameter? current))
+            throw new InvalidOperationException("目标召唤行为当前没有可编辑的数值属性 " + memoryId + "。");
+        SetParameterBaseValue(parameter!, current!.Kind, value);
+        if (!TryReadParameter(parameter, out NumericParameter? updated))
+            throw new InvalidOperationException("召唤物属性写入后无法回读验证。");
+
+        int affectedSummons = PropagateSummonParameter(owner, memoryId, updated!.Kind, value);
+        return new JObject
+        {
+            ["attributeId"] = attributeId,
+            ["kind"] = updated.Kind,
+            ["before"] = current.Value,
+            ["beforeBase"] = current.BaseValue,
+            ["after"] = updated.Value,
+            ["afterBase"] = updated.BaseValue,
+            ["summon"] = true,
+            ["affectedSummons"] = affectedSummons
+        };
+    }
+
+    private int PropagateSummonParameter(Component owner, string memoryId, string kind, double value)
+    {
+        object? source = owner.GetComponent(_battleSystemType!);
+        if (source == null) return 0;
+
+        int affected = 0;
+        foreach (UnityEngine.Object item in Resources.FindObjectsOfTypeAll(_battleSystemType!))
+        {
+            if (item is not Component component ||
+                !component.gameObject.scene.IsValid() ||
+                !component.gameObject.activeInHierarchy ||
+                ReferenceEquals(component, source)) continue;
+            object? origins = GetMember(component, "OriginBattleSystems");
+            if (origins is not IList originList || originList.Count == 0 ||
+                !ReferenceEquals(originList[0], source)) continue;
+
+            object? parameter = FindBlackboardParameter(component, memoryId);
+            if (!TryReadParameter(parameter, out _)) continue;
+            SetParameterBaseValue(parameter!, kind, value);
+            affected++;
+        }
+
+        return affected;
     }
 
     private JObject ModifyObjectAttribute(Component owner, string attributeId, double value, bool isEnemy, object? receiver)
@@ -4626,6 +4830,12 @@ internal sealed class CheatRuntimeBridge
 
         object battleSystem = owner.GetComponent(_battleSystemType!)
                               ?? throw new InvalidOperationException("目标对象没有战斗属性黑板。");
+        if (TryParseSummonAttributeId(attributeId, out int behaviourInstanceId, out string summonMemoryId))
+        {
+            if (isEnemy) throw new InvalidOperationException("目标敌人没有可编辑的召唤物属性。");
+            return ModifySummonAttribute(owner, attributeId, behaviourInstanceId, summonMemoryId, value);
+        }
+
         object? parameter;
         if (isEnemy && attributeId == "attackSpeed")
         {

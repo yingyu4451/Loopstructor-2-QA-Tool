@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.149
+./scripts/package.ps1 -Version 0.6.150
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.149-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.149-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.150-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.150-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.149",
+  "version": "0.6.150",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.149-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.150-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.148",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.148-to-0.6.149-win-x64.delta.zip",
+      "fromVersion": "0.6.149",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.149-to-0.6.150-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.149
-git push origin v0.6.149
+git tag v0.6.150
+git push origin v0.6.150
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.149
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.150
+
+- 对象属性页新增「召唤物属性」分组：读取战车 `AttackSender` 中召唤生成行为（`BasicAgentCreatorBehaviour`，含无人机 `UAV_D01`–`D06`）自己的 `parameters` 字典，把召唤物的伤害、弹射次数、攻击次数、目标数、持续时间等数值单独列出，不再与战车自身黑板混淆。
+- 修改召唤物属性时按行为实例写入其参数，并同步更新场上由该行为直接召唤的召唤物黑板；因此对已存在的召唤物立即生效，后续生成也使用新值。仍只修改运行时实例，不写游戏配置资产。
+- 对象属性页按「战车属性 / 召唤物属性」分组显示属性下拉框；旧版游戏没有对应接口时自动跳过。
+- 测试：.NET 796、desktop vitest 83、node:test 10；Release 构建 0 警告。
 
 ### 0.6.149
 

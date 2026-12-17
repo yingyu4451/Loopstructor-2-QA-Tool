@@ -27,6 +27,21 @@ const locationOptions: Array<{ value: LocationFilter; label: string }> = [
 const rows = computed<Row[]>(() => active.value === 'vehicles' ? store.vehicles : store.enemies)
 const selected = computed(() => rows.value.find((row) => rowKey(row) === selectedKey.value))
 const attributes = computed(() => selected.value?.attributes ?? [])
+const baseAttributes = computed(() => attributes.value.filter((item: Row) => !item.group))
+const groupedAttributes = computed(() => {
+  const groups = new Map<string, { id: string; label: string; items: Row[] }>()
+  for (const item of attributes.value) {
+    if (!item.group) continue
+    const id = String(item.groupId || item.group)
+    let group = groups.get(id)
+    if (!group) {
+      group = { id, label: String(item.groupLabel || '召唤物属性'), items: [] }
+      groups.set(id, group)
+    }
+    group.items.push(item)
+  }
+  return [...groups.values()]
+})
 const enchantments = computed(() => store.catalogItems('enchantments'))
 const catalogVehicles = computed(() => store.catalogItems('vehicles'))
 const vehicleFetterOptions = computed(() => {
@@ -194,7 +209,14 @@ async function setEnchantment() {
           <div><span>运行时 ID</span><strong>{{ selected.runtimeId || selected.vehicleId || '-' }}</strong></div>
         </div>
         <div class="form-grid two-columns">
-          <label>属性<select v-model="attributeId" class="select select-bordered" name="attribute" autocomplete="off" @change="selectAttribute"><option v-for="attribute in attributes" :key="attribute.id" :value="attribute.id">{{ attribute.name || attribute.id }}</option></select></label>
+          <label>属性<select v-model="attributeId" class="select select-bordered" name="attribute" autocomplete="off" @change="selectAttribute">
+            <optgroup v-if="baseAttributes.length" :label="active === 'vehicles' ? '战车属性' : '怪物属性'">
+              <option v-for="attribute in baseAttributes" :key="attribute.id" :value="attribute.id">{{ attribute.name || attribute.id }}</option>
+            </optgroup>
+            <optgroup v-for="group in groupedAttributes" :key="group.id" :label="group.label">
+              <option v-for="attribute in group.items" :key="attribute.id" :value="attribute.id">{{ attribute.name || attribute.id }}</option>
+            </optgroup>
+          </select></label>
           <label>目标值<input v-model.number="attributeValue" class="input input-bordered" name="attribute-value" autocomplete="off" type="number" inputmode="decimal" step="0.1" /></label>
         </div>
         <div class="action-bar right">

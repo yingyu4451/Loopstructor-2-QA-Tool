@@ -154,4 +154,72 @@ describe('objects page', () => {
     expect(wrapper.find('.entity-editor .enchantment-editor').exists()).toBe(true)
     expect(wrapper.get('.entity-editor h2').text()).toContain('暗影裂隙')
   })
+
+  it('exposes summon behaviour attributes separately and modifies them by their own id', async () => {
+    const initial = vehicle({
+      attributes: [
+        { id: 'generalAttackDamage', name: '通用攻击伤害（generalAttackDamage）', baseValue: 10, value: 10 },
+        {
+          id: 'summon:777:linkCount',
+          name: '召唤物 · 弹射次数（linkCount）',
+          kind: 'integer',
+          baseValue: 3,
+          value: 3,
+          group: 'summon',
+          groupId: 'summon:777',
+          groupLabel: '召唤物属性',
+        },
+      ],
+    })
+    const updated = vehicle({
+      attributes: [
+        { id: 'generalAttackDamage', name: '通用攻击伤害（generalAttackDamage）', baseValue: 10, value: 10 },
+        {
+          id: 'summon:777:linkCount',
+          name: '召唤物 · 弹射次数（linkCount）',
+          kind: 'integer',
+          baseValue: 5,
+          value: 5,
+          group: 'summon',
+          groupId: 'summon:777',
+          groupLabel: '召唤物属性',
+        },
+      ],
+    })
+    const cheatCommand = vi.fn(async (command: string) => {
+      if (command === 'cheat.modifyVehicle') return { success: true, message: '已修改', data: {} }
+      if (command === 'cheat.queryVehicles') return { success: true, message: '', data: { vehicles: [updated] } }
+      return { success: true, message: '', data: {} }
+    })
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = snapshot()
+    store.connected = true
+    store.vehicles = [initial]
+    store.catalog = { vehicles: [], enchantments: [] }
+
+    const wrapper = mountPage()
+    await wrapper.get('.entity-table > button').trigger('click')
+    const select = wrapper.get('select[name="attribute"]')
+
+    expect(select.findAll('optgroup').map((group) => group.attributes('label'))).toEqual(['战车属性', '召唤物属性'])
+    expect(select.findAll('option').map((option) => option.text())).toEqual([
+      '通用攻击伤害（generalAttackDamage）',
+      '召唤物 · 弹射次数（linkCount）',
+    ])
+
+    await select.setValue('summon:777:linkCount')
+    expect((wrapper.get('input[name="attribute-value"]').element as HTMLInputElement).value).toBe('3')
+    await wrapper.get('input[name="attribute-value"]').setValue('5')
+    await wrapper.get('.entity-editor button.btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.modifyVehicle', expect.objectContaining({
+      vehicleId: 101,
+      attributeId: 'summon:777:linkCount',
+      value: 5,
+    }))
+    expect((wrapper.get('select[name="attribute"]').element as HTMLSelectElement).value).toBe('summon:777:linkCount')
+    expect((wrapper.get('input[name="attribute-value"]').element as HTMLInputElement).value).toBe('5')
+  })
 })
