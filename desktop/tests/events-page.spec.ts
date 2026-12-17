@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mountWithTooltip } from './helpers/mount'
 import EventsPage from '../src/pages/EventsPage.vue'
 import { useAppStore } from '../src/stores/app'
@@ -46,6 +47,12 @@ function catalog(overrides: Record<string, unknown> = {}) {
 
 function response(data: unknown): ControlResponse {
   return { success: true, message: 'ok', data: data as Record<string, any> }
+}
+
+function wheel(element: Element, deltaY: number) {
+  const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+  element.dispatchEvent(event)
+  return event
 }
 
 describe('event trigger page', () => {
@@ -152,5 +159,92 @@ describe('event trigger page', () => {
     expect(wrapper.get('.event-hint').text()).toContain('触发上限')
     expect(wrapper.get('.trigger-direct').attributes('disabled')).toBeDefined()
 expect(wrapper.get('.trigger-manual').attributes('disabled')).toBeDefined()
+  })
+
+  it('cycles the event library and group selects with the mouse wheel', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = snapshot()
+    const multiple = catalog({
+      libraries: [
+        {
+          id: 'library_a',
+          current: true,
+          groups: [
+            { id: 'group_a1', maxTriggersPerRun: 1, canEnter: true, events: [] },
+            { id: 'group_a2', maxTriggersPerRun: 0, canEnter: true, events: [] },
+          ],
+        },
+        {
+          id: 'library_b',
+          current: false,
+          groups: [{ id: 'group_b1', maxTriggersPerRun: 2, canEnter: true, events: [] }],
+        },
+      ],
+    })
+    vi.spyOn(store, 'command').mockResolvedValue(response(multiple))
+
+    const wrapper = mountWithTooltip(EventsPage)
+    await flushPromises()
+    const library = wrapper.get('select[name="event-library"]')
+    const group = wrapper.get('select[name="event-group"]')
+    expect((library.element as HTMLSelectElement).value).toBe('library_a')
+    expect((group.element as HTMLSelectElement).value).toBe('group_a1')
+
+    const down = wheel(library.element, 120)
+    expect(down.defaultPrevented).toBe(true)
+    await nextTick()
+    expect((library.element as HTMLSelectElement).value).toBe('library_b')
+    const groupAfterFirst = wrapper.get('select[name="event-group"]')
+    expect((groupAfterFirst.element as HTMLSelectElement).value).toBe('group_b1')
+
+    const up = wheel(library.element, -120)
+    expect(up.defaultPrevented).toBe(true)
+    await nextTick()
+    expect((library.element as HTMLSelectElement).value).toBe('library_a')
+    const groupAfterReturn = wrapper.get('select[name="event-group"]')
+    expect((groupAfterReturn.element as HTMLSelectElement).value).toBe('group_a1')
+
+    wheel(groupAfterReturn.element, 120)
+    await nextTick()
+    expect((wrapper.get('select[name="event-group"]').element as HTMLSelectElement).value).toBe('group_a2')
+    expect(wrapper.get('.event-group-meta').text()).toContain('不限')
+  })
+
+  it('stops at select boundaries without scrolling the page', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = snapshot()
+    const multiple = catalog({
+      libraries: [{
+        id: 'library_a',
+        current: true,
+        groups: [
+          { id: 'group_a1', maxTriggersPerRun: 1, canEnter: true, events: [] },
+          { id: 'group_a2', maxTriggersPerRun: 1, canEnter: true, events: [] },
+        ],
+      }],
+    })
+    vi.spyOn(store, 'command').mockResolvedValue(response(multiple))
+
+    const wrapper = mountWithTooltip(EventsPage)
+    await flushPromises()
+    const library = wrapper.get('select[name="event-library"]')
+    const group = wrapper.get('select[name="event-group"]')
+
+    const singleOption = wheel(library.element, 120)
+    expect(singleOption.defaultPrevented).toBe(false)
+    expect((library.element as HTMLSelectElement).value).toBe('library_a')
+
+    const firstBoundary = wheel(group.element, -120)
+    expect(firstBoundary.defaultPrevented).toBe(true)
+    expect((group.element as HTMLSelectElement).value).toBe('group_a1')
+
+    wheel(group.element, 120)
+    await nextTick()
+    expect((group.element as HTMLSelectElement).value).toBe('group_a2')
+    const lastBoundary = wheel(group.element, 120)
+    expect(lastBoundary.defaultPrevented).toBe(true)
+    expect((group.element as HTMLSelectElement).value).toBe('group_a2')
   })
 })

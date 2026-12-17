@@ -79,6 +79,33 @@ function applySelection() {
   }
 }
 
+type WheelEventLike = {
+  currentTarget: unknown
+  deltaY: number
+  preventDefault: () => void
+}
+type WheelSelectLike = { disabled?: boolean }
+
+function wheelSelectValue(event: WheelEventLike, values: string[], current: string) {
+  const select = event.currentTarget as WheelSelectLike | null
+  if (!select || select.disabled || values.length <= 1 || event.deltaY === 0) return undefined
+  const index = values.indexOf(current)
+  if (index < 0) return undefined
+  event.preventDefault()
+  const step = event.deltaY > 0 ? 1 : -1
+  const nextIndex = index + step
+  if (nextIndex < 0 || nextIndex >= values.length) return undefined
+  return values[nextIndex]
+}
+function cycleLibraryWheel(event: WheelEventLike) {
+  const next = wheelSelectValue(event, libraries.value.map((item) => item.id), libraryId.value)
+  if (next !== undefined) libraryId.value = next
+}
+function cycleGroupWheel(event: WheelEventLike) {
+  const next = wheelSelectValue(event, groups.value.map((item) => item.id), groupId.value)
+  if (next !== undefined) groupId.value = next
+}
+
 async function refresh() {
   if (!store.connected) return
   loading.value = true
@@ -147,12 +174,12 @@ onMounted(() => {
       <header class="section-heading"><div><h2>选择事件组</h2><p>触发后地图上出现该组角色，点击角色进入对话。</p></div></header>
       <div class="form-grid two-columns">
         <label>事件库
-          <select v-model="libraryId" class="select select-bordered" name="event-library" :disabled="libraries.length === 0">
+          <select v-model="libraryId" class="select select-bordered" name="event-library" :disabled="libraries.length === 0" title="滚轮可切换" @wheel="cycleLibraryWheel">
             <option v-for="item in libraries" :key="item.id" :value="item.id">{{ item.id }}{{ item.current ? '（当前层）' : '' }}</option>
           </select>
         </label>
         <label>事件组
-          <select v-model="groupId" class="select select-bordered" name="event-group" :disabled="groups.length === 0">
+          <select :key="libraryId" v-model="groupId" class="select select-bordered" name="event-group" :disabled="groups.length === 0" title="滚轮可切换" @wheel="cycleGroupWheel">
             <option v-for="item in groups" :key="item.id" :value="item.id">{{ item.id }}{{ item.canEnter ? '' : '（已达上限）' }}</option>
           </select>
         </label>
