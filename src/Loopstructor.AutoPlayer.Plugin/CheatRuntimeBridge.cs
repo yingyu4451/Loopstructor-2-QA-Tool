@@ -5261,8 +5261,17 @@ internal sealed class CheatRuntimeBridge
         object creator = GetRequiredSingleton(_catapultCreatorType!, "CatapultCreator");
         MethodInfo destroy = FindMethod(creator.GetType(), "DestroyStation", typeof(GameObject))
                              ?? throw new MissingMethodException(creator.GetType().FullName, "DestroyStation");
-        GameObject gameObject = ((Component)catapult).gameObject;
-        destroy.Invoke(creator, new object[] { gameObject });
+        Component component = catapult as Component
+                              ?? throw new InvalidOperationException("场上弹射点不是有效的 Unity 组件。");
+        if (component is Behaviour behaviour && behaviour.enabled)
+        {
+            // DestroyStation 会延迟 SetActive(false)。CommonCatapult.OnValidDisable 在父物体停用过程中
+            // 归还虚拟连线和悬停提示时，对象池回挂子级会触发 Unity 的 SetParent 报错；
+            // 先停用组件，让这些提示在父物体仍激活时正常归还对象池。
+            behaviour.enabled = false;
+        }
+
+        destroy.Invoke(creator, new object[] { component.gameObject });
 
         // DestroyStation broadcasts the normal recycle event, which adds one point
         // to the backpack. Remove that event-produced delta so "delete" is not a recycle.

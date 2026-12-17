@@ -417,6 +417,23 @@ public sealed class CheatResourceRefactorContractTests
     }
 
     [Fact]
+    public void DeleteFieldCatapult_DisablesStationBeforeScriptedDeactivation()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition delete = RequireMethod(bridge, "DeleteFieldCatapult");
+
+        int disableIndex = FirstCallIndex(
+            delete,
+            call => call.DeclaringType.FullName == "UnityEngine.Behaviour" && call.Name == "set_enabled");
+        int destroyIndex = FirstCallIndex(delete, call => call.Name == "Invoke");
+        Assert.True(
+            disableIndex >= 0 && destroyIndex > disableIndex,
+            "删除场上弹射点前必须先停用组件，让 CommonCatapult 在父物体仍激活时归还虚拟连线提示；" +
+            "否则 DestroyStation 延迟停用父物体会触发 SetParent 报错。");
+    }
+
+    [Fact]
     public void VehicleRoster_DropsVehiclesWithoutDescriptionSoEveryListedEntryHasNameAndIcon()
     {
         using AssemblyDefinition assembly = ReadPlugin();
