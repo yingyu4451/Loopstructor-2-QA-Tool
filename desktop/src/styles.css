@@ -523,6 +523,13 @@ input[type="number"], select { width: 100%; height: 36px; border: 1px solid #564
 .event-hint.blocked { color: var(--amber); }
 .event-hint.ready { color: var(--green); }
 .event-group-meta { margin-top: 10px; color: var(--muted); font-size: 11px; }
+.select-labeled { position: relative; display: block; }
+.select-labeled select { width: 100%; appearance: none; padding-right: 30px; }
+.select-labeled select option { color: var(--theme-text, var(--text)); background: var(--theme-surface-deep, #14110e); }
+.select-labeled::after { content: ''; position: absolute; z-index: 1; right: 12px; top: 50%; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-65%) rotate(45deg); pointer-events: none; }
+.select-labeled-value { position: absolute; z-index: 2; top: 1px; bottom: 1px; left: 1px; right: 29px; display: flex; align-items: center; padding-left: 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; color: var(--theme-text, var(--text)); background: var(--theme-surface-deep, #14110e); }
+.select-labeled.open .select-labeled-value { display: none; }
+.select-labeled.disabled .select-labeled-value { color: var(--muted); }
 .event-card { border: 1px solid #4b3724; background: #17130f; padding: 10px 12px; }
 .event-card + .event-card { margin-top: 10px; }
 .event-card-heading { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }

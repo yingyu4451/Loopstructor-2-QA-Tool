@@ -26,9 +26,11 @@ function catalog(overrides: Record<string, unknown> = {}) {
     direct: { available: true, reason: '' },
     libraries: [{
       id: 'a010_events',
+      name: '完整事件库',
       current: true,
       groups: [{
         id: 'a010_gray_market',
+        name: '灰市',
         maxTriggersPerRun: 1,
         canEnter: true,
         events: [{
@@ -158,7 +160,36 @@ describe('event trigger page', () => {
     expect(wrapper.get('[name="event-group"]').text()).toContain('已达上限')
     expect(wrapper.get('.event-hint').text()).toContain('触发上限')
     expect(wrapper.get('.trigger-direct').attributes('disabled')).toBeDefined()
-expect(wrapper.get('.trigger-manual').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.trigger-manual').attributes('disabled')).toBeDefined()
+  })
+
+  it('shows Chinese names by default and enum names only in dropdown options', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = snapshot()
+    vi.spyOn(store, 'command').mockResolvedValue(response(catalog()))
+
+    const wrapper = mountWithTooltip(EventsPage)
+    await flushPromises()
+
+    expect(wrapper.findAll('.select-labeled-value').map((item) => item.text())).toEqual([
+      '完整事件库 · 当前层',
+      '灰市',
+    ])
+    expect(wrapper.findAll('select[name="event-library"] option').map((item) => item.text())).toEqual([
+      '完整事件库（a010_events） · 当前层',
+    ])
+    expect(wrapper.findAll('select[name="event-group"] option').map((item) => item.text())).toEqual([
+      '灰市（a010_gray_market）',
+    ])
+    expect(wrapper.get('.event-card h3').text()).toBe('铸轨者灰市')
+    expect(wrapper.get('.event-card').text()).not.toContain('a010_gray_maket')
+
+    const groupLabel = wrapper.findAll('.select-labeled')[1]
+    await wrapper.get('select[name="event-group"]').trigger('mousedown')
+    expect(groupLabel.classes()).toContain('open')
+    await wrapper.get('select[name="event-group"]').trigger('change')
+    expect(groupLabel.classes()).not.toContain('open')
   })
 
   it('cycles the event library and group selects with the mouse wheel', async () => {

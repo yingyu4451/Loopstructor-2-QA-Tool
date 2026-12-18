@@ -48,6 +48,22 @@ public sealed class RunEventTriggerContractTests
     }
 
     [Fact]
+    public void RuntimeQuery_ExposesChineseAssetNamesForLibrariesAndGroups()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition buildLibrary = RequireMethod(bridge, "BuildRunEventLibraryState");
+        MethodDefinition resolveName = RequireMethod(bridge, "ResolveRunEventAssetName");
+        string[] resolveStrings = LoadedStrings(resolveName).ToArray();
+
+        Assert.Contains(Calls(buildLibrary), IsCall(BridgeType, "ResolveRunEventAssetName"));
+        Assert.Contains("name", LoadedStrings(buildLibrary));
+        Assert.Contains("SO_", resolveStrings);
+        Assert.Contains("事件组", resolveStrings);
+        Assert.Contains("组", resolveStrings);
+    }
+
+    [Fact]
     public void RuntimeTrigger_ValidatesNodeAndGroupBeforeStartingFlow()
     {
         using AssemblyDefinition assembly = ReadPlugin();

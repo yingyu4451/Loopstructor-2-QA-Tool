@@ -6,8 +6,8 @@ import { useAppStore } from '../stores/app'
 
 type RunEventOption = { index: number; id: string; text: string; condition: string }
 type RunEventItem = { id: string; title: string; options: RunEventOption[] }
-type RunEventGroup = { id: string; maxTriggersPerRun: number; canEnter: boolean; direct?: boolean; events: RunEventItem[] }
-type RunEventLibrary = { id: string; current: boolean; groups: RunEventGroup[] }
+type RunEventGroup = { id: string; name?: string; maxTriggersPerRun: number; canEnter: boolean; direct?: boolean; events: RunEventItem[] }
+type RunEventLibrary = { id: string; name?: string; current: boolean; groups: RunEventGroup[] }
 type RunEventCatalog = {
   inRun: boolean
   runEventActive: boolean
@@ -25,11 +25,22 @@ const libraryId = ref('')
 const groupId = ref('')
 const loading = ref(false)
 const triggering = ref(false)
+const libraryOpen = ref(false)
+const groupOpen = ref(false)
 
 const libraries = computed(() => catalog.value?.libraries ?? [])
 const library = computed(() => libraries.value.find((item) => item.id === libraryId.value))
 const groups = computed(() => library.value?.groups ?? [])
 const group = computed(() => groups.value.find((item) => item.id === groupId.value))
+const libraryDisplayName = computed(() => {
+  const item = library.value
+  if (!item) return ''
+  return (item.name || item.id) + (item.current ? ' · 当前层' : '')
+})
+const groupDisplayName = computed(() => {
+  const item = group.value
+  return item ? item.name || item.id : ''
+})
 const node = computed(() => catalog.value?.node)
 const nodeSelected = computed(() => catalog.value?.node.selected === true && catalog.value.node.isEventNode === true)
 const baseBlockedReason = computed(() => {
@@ -97,6 +108,29 @@ function wheelSelectValue(event: WheelEventLike, values: string[], current: stri
   if (nextIndex < 0 || nextIndex >= values.length) return undefined
   return values[nextIndex]
 }
+function libraryOptionLabel(item: RunEventLibrary) {
+  const base = item.name ? `${item.name}（${item.id}）` : item.id
+  return base + (item.current ? ' · 当前层' : '')
+}
+function groupOptionLabel(item: RunEventGroup) {
+  const base = item.name ? `${item.name}（${item.id}）` : item.id
+  return base + (item.canEnter ? '' : ' · 已达上限')
+}
+function openSelect(kind: 'library' | 'group') {
+  if (kind === 'library') libraryOpen.value = true
+  else groupOpen.value = true
+}
+function closeSelect(kind: 'library' | 'group') {
+  if (kind === 'library') libraryOpen.value = false
+  else groupOpen.value = false
+}
+function onSelectKeydown(kind: 'library' | 'group', event: { key: string }) {
+  if (event.key === 'Escape') {
+    closeSelect(kind)
+    return
+  }
+  if (['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(event.key)) openSelect(kind)
+}
 function cycleLibraryWheel(event: WheelEventLike) {
   const next = wheelSelectValue(event, libraries.value.map((item) => item.id), libraryId.value)
   if (next !== undefined) libraryId.value = next
@@ -113,6 +147,8 @@ async function refresh() {
     const response = await store.command('cheat.queryRunEvents', {}, false)
     if (response?.success) {
       catalog.value = response.data as RunEventCatalog
+      libraryOpen.value = false
+      groupOpen.value = false
       applySelection()
     }
   } finally {
@@ -136,6 +172,7 @@ async function trigger(direct = false) {
 }
 
 watch(libraryId, () => {
+  groupOpen.value = false
   if (!groups.value.some((item) => item.id === groupId.value)) {
     groupId.value = groups.value.find((item) => item.canEnter)?.id ?? groups.value[0]?.id ?? ''
   }
@@ -174,14 +211,43 @@ onMounted(() => {
       <header class="section-heading"><div><h2>选择事件组</h2><p>触发后地图上出现该组角色，点击角色进入对话。</p></div></header>
       <div class="form-grid two-columns">
         <label>事件库
-          <select v-model="libraryId" class="select select-bordered" name="event-library" :disabled="libraries.length === 0" title="滚轮可切换" @wheel="cycleLibraryWheel">
-            <option v-for="item in libraries" :key="item.id" :value="item.id">{{ item.id }}{{ item.current ? '（当前层）' : '' }}</option>
-          </select>
+          <span class="select-labeled" :class="{ open: libraryOpen, disabled: libraries.length === 0 }">
+            <select
+              v-model="libraryId"
+              class="select select-bordered"
+              name="event-library"
+              :disabled="libraries.length === 0"
+              title="滚轮可切换"
+              @wheel="cycleLibraryWheel"
+              @mousedown="openSelect('library')"
+              @keydown="onSelectKeydown('library', $event)"
+              @change="closeSelect('library')"
+              @blur="closeSelect('library')"
+            >
+              <option v-for="item in libraries" :key="item.id" :value="item.id">{{ libraryOptionLabel(item) }}</option>
+            </select>
+            <span class="select-labeled-value" aria-hidden="true">{{ libraryDisplayName }}</span>
+          </span>
         </label>
         <label>事件组
-          <select :key="libraryId" v-model="groupId" class="select select-bordered" name="event-group" :disabled="groups.length === 0" title="滚轮可切换" @wheel="cycleGroupWheel">
-            <option v-for="item in groups" :key="item.id" :value="item.id">{{ item.id }}{{ item.canEnter ? '' : '（已达上限）' }}</option>
-          </select>
+          <span class="select-labeled" :class="{ open: groupOpen, disabled: groups.length === 0 }">
+            <select
+              :key="libraryId"
+              v-model="groupId"
+              class="select select-bordered"
+              name="event-group"
+              :disabled="groups.length === 0"
+              title="滚轮可切换"
+              @wheel="cycleGroupWheel"
+              @mousedown="openSelect('group')"
+              @keydown="onSelectKeydown('group', $event)"
+              @change="closeSelect('group')"
+              @blur="closeSelect('group')"
+            >
+              <option v-for="item in groups" :key="item.id" :value="item.id">{{ groupOptionLabel(item) }}</option>
+            </select>
+            <span class="select-labeled-value" aria-hidden="true">{{ groupDisplayName }}</span>
+          </span>
         </label>
       </div>
       <div v-if="group" class="event-group-meta">{{ groupSummary }}</div>
@@ -196,7 +262,6 @@ onMounted(() => {
       <article v-for="runEvent in group.events" :key="runEvent.id" class="event-card">
         <div class="event-card-heading">
           <h3>{{ runEvent.title || runEvent.id }}</h3>
-          <small>{{ runEvent.id }}</small>
         </div>
         <ul class="event-option-list">
           <li v-for="option in runEvent.options" :key="option.index">
