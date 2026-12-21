@@ -31,6 +31,10 @@ test('unified desktop is sandboxed and responsive across every route', async () 
 
   try {
     const page = await app.firstWindow()
+    const currentZoom = async () => app.evaluate(({ BrowserWindow }) => {
+      const factor = BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor() ?? 0
+      return Math.round(factor * 100) / 100
+    })
     const rendererErrors: string[] = []
     page.on('pageerror', (error) => rendererErrors.push(error.message))
     await expect(page.getByText('Loopstructor 2 QA Tool', { exact: true })).toBeVisible()
@@ -70,13 +74,12 @@ test('unified desktop is sandboxed and responsive across every route', async () 
     await page.getByRole('radio', { name: /自定义/ }).check()
     await page.getByRole('slider').fill('125')
     await page.getByRole('button', { name: '应用界面设置', exact: true }).click()
-    await page.waitForTimeout(1_200)
     await expect(page.locator('.nav-item.active')).toHaveAttribute('aria-label', '界面与更新')
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor())).toBeCloseTo(1.25, 2)
+    await expect.poll(currentZoom).toBe(1.25)
     await page.getByRole('radio', { name: /跟随系统 DPI/ }).check()
     await page.getByRole('button', { name: '应用界面设置', exact: true }).click()
     await expect(page.locator('.nav-item.active')).toHaveAttribute('aria-label', '界面与更新')
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor())).toBeCloseTo(1, 2)
+    await expect.poll(currentZoom).toBe(1)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.waitForTimeout(3_500)
     const views = [

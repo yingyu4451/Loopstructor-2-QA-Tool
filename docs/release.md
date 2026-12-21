@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.153
+./scripts/package.ps1 -Version 0.6.154
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.153-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.153-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.154-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.154-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.153",
+  "version": "0.6.154",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.153-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.154-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.152",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.152-to-0.6.153-win-x64.delta.zip",
+      "fromVersion": "0.6.153",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.153-to-0.6.154-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.153
-git push origin v0.6.153
+git tag v0.6.154
+git push origin v0.6.154
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.153
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.154
+
+- 修复 `0.6.153` 的 Release 工作流在 Electron E2E 步骤失败的问题：测试在切换“跟随系统 DPI”后立即读取 `webContents.getZoomFactor()`，此时保存/缩放 IPC 尚未完成，仍读到上一次的 1.25；改为轮询确认 1.25 与 1 都已生效，移除固定等待。
+- 包含 `0.6.153` 的事件库/事件组中文名显示、下拉框中文名（枚举名）显示与滚轮切换，以及事件触发诊断文档。
+- `0.6.153` 发布标签保持不变（未覆盖移动）；本版本接替发布。
+- 测试：.NET 798、desktop vitest 86、node:test 10；完整 Electron Playwright E2E 4 项通过；Release 构建 0 警告。
 
 ### 0.6.153
 
