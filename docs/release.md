@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.154
+./scripts/package.ps1 -Version 0.6.155
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.154-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.154-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.155-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.155-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.154",
+  "version": "0.6.155",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.154-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.155-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.153",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.153-to-0.6.154-win-x64.delta.zip",
+      "fromVersion": "0.6.154",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.154-to-0.6.155-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.154
-git push origin v0.6.154
+git tag v0.6.155
+git push origin v0.6.155
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.154
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.155
+
+- 修正事件中文名的显示范围：只有「事件组」下拉框显示中文事件组名——收起时显示中文名，展开时选项显示「中文名（枚举名）」；事件库下拉框和下方事件卡片恢复原显示，不再显示中文事件库名或隐藏事件枚举 ID。
+- 插件 `cheat.queryRunEvents` 只为事件组返回 `name`（事件组配置资产名去掉 `SO_` 前缀及「事件组/组」后缀），事件库不附加 `name`。
+- 测试：.NET 798、desktop vitest 86、node:test 10；Release 构建 0 警告。
 
 ### 0.6.154
 

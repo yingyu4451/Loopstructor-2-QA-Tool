@@ -26,7 +26,6 @@ function catalog(overrides: Record<string, unknown> = {}) {
     direct: { available: true, reason: '' },
     libraries: [{
       id: 'a010_events',
-      name: '完整事件库',
       current: true,
       groups: [{
         id: 'a010_gray_market',
@@ -163,7 +162,7 @@ describe('event trigger page', () => {
     expect(wrapper.get('.trigger-manual').attributes('disabled')).toBeDefined()
   })
 
-  it('shows Chinese names by default and enum names only in dropdown options', async () => {
+  it('shows the Chinese group name by default and enum names only in the group dropdown options', async () => {
     const store = useAppStore()
     store.connected = true
     store.snapshot = snapshot()
@@ -173,19 +172,18 @@ describe('event trigger page', () => {
     await flushPromises()
 
     expect(wrapper.findAll('.select-labeled-value').map((item) => item.text())).toEqual([
-      '完整事件库 · 当前层',
       '灰市',
     ])
     expect(wrapper.findAll('select[name="event-library"] option').map((item) => item.text())).toEqual([
-      '完整事件库（a010_events） · 当前层',
+      'a010_events（当前层）',
     ])
     expect(wrapper.findAll('select[name="event-group"] option').map((item) => item.text())).toEqual([
       '灰市（a010_gray_market）',
     ])
     expect(wrapper.get('.event-card h3').text()).toBe('铸轨者灰市')
-    expect(wrapper.get('.event-card').text()).not.toContain('a010_gray_maket')
+    expect(wrapper.get('.event-card').text()).toContain('a010_gray_maket')
 
-    const groupLabel = wrapper.findAll('.select-labeled')[1]
+    const groupLabel = wrapper.get('.select-labeled')
     await wrapper.get('select[name="event-group"]').trigger('mousedown')
     expect(groupLabel.classes()).toContain('open')
     await wrapper.get('select[name="event-group"]').trigger('change')

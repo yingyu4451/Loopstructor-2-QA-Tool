@@ -1995,7 +1995,6 @@ internal sealed class CheatRuntimeBridge
         JObject state = new()
         {
             ["id"] = GetMember(library, "libraryId") as string ?? string.Empty,
-            ["name"] = ResolveRunEventAssetName(library, stripGroupSuffix: false),
             ["current"] = current,
             ["groups"] = new JArray()
         };
@@ -2018,7 +2017,7 @@ internal sealed class CheatRuntimeBridge
             groupItems.Add(new JObject
             {
                 ["id"] = GetMember(group, "groupId") as string ?? string.Empty,
-                ["name"] = ResolveRunEventAssetName(group, stripGroupSuffix: true),
+                ["name"] = ResolveRunEventGroupName(group),
                 ["maxTriggersPerRun"] = GetMember(group, "maxTriggersPerRun") is int max ? max : 0,
                 ["canEnter"] = CanEnterRunEventGroup(runtime, group),
                 ["direct"] = !RunEventGroupHasBattleFlow(group),
@@ -2030,19 +2029,16 @@ internal sealed class CheatRuntimeBridge
         return state;
     }
 
-    private static string ResolveRunEventAssetName(object config, bool stripGroupSuffix)
+    private static string ResolveRunEventGroupName(object group)
     {
-        string name = config is UnityEngine.Object unityObject ? unityObject.name : string.Empty;
+        string name = group is UnityEngine.Object unityObject ? unityObject.name : string.Empty;
         name = (name ?? string.Empty).Trim();
         if (name.StartsWith("SO_", StringComparison.Ordinal)) name = name.Substring(3).Trim();
-        if (stripGroupSuffix)
+        foreach (string suffix in new[] { "事件组", "组" })
         {
-            foreach (string suffix in new[] { "事件组", "组" })
-            {
-                if (!name.EndsWith(suffix, StringComparison.Ordinal)) continue;
-                name = name.Substring(0, name.Length - suffix.Length).TrimEnd('_', ' ');
-                break;
-            }
+            if (!name.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            name = name.Substring(0, name.Length - suffix.Length).TrimEnd('_', ' ');
+            break;
         }
 
         return name;
