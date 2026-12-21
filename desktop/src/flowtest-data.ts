@@ -227,6 +227,7 @@ export const FLOW_STAGES: FlowStageDefinition[] = [
     goal: '验证抛射副官事件、第三次回天脊加入、遗物获取数量 1→2 与角色升级引导。',
     steps: [
       '第三局推进到第二阶段中期，触发抛射副官加入事件。',
+      '触发抛射副官救援：完成抛射营救战前事件、「发现受困的抛射副官」救援事件与战后营救事件组。',
       '正常结束本局（预计死在第三阶段 BOSS）。',
       '第三次回到天脊，走完抛射副官加入剧情。',
       '确认遗物获取数量从 1 提升到 2（必购 character_1_relic_candidates 首档，费用 20 源液，入段不足补足到 20）。',
@@ -235,6 +236,9 @@ export const FLOW_STAGES: FlowStageDefinition[] = [
     ],
     checks: [
       { id: 's10-event', label: '第三局第二阶段中期触发抛射副官事件' },
+      { id: 's10-rescue-flow', label: '抛射营救战前事件 → 发现受困的抛射副官 → 战后营救事件组按顺序触发' },
+      { id: 's10-rescue-battle', label: '抛射战前只出现「进入战斗」；胜利后只出现「营救」；战败不解锁且下一合格对局可再遇' },
+      { id: 's10-rescue-no-early', label: '营救前不提前结束整层；营救后正常结算才解锁副官' },
       { id: 's10-join', label: '第三次回天脊抛射副官加入', auto: { type: 'characterAny', ids: ['Character_Rayne', 'character_3'] } },
       { id: 's10-third-boss', label: '第三局仍会在第三阶段 BOSS 失败（符合当前难度设计）' },
       { id: 's10-relic', label: '遗物获取数量 1→2' },
@@ -244,8 +248,8 @@ export const FLOW_STAGES: FlowStageDefinition[] = [
       { id: 's10-mode-timing', label: '抛射段出发本身不解锁无尽/排行榜；本段第一局通关/阵亡/撤离结算时才登记解锁' },
       { id: 's10-next-run', label: '可自选连锁或抛射升级，并正常开始下一局' },
     ],
-    note: '当前实现：preview_projectile_join → preview_after_projectile；出发门槛为 character_1_relic_candidates 1 级（费用 20 源液，入段余额保底 20），加入角色 Character_Rayne（兼容旧档 character_3）。该段配置 unlockEndlessAndLeaderboardOnRunCompletion=1：成功出发不解锁，指定抛射副官的对局通关/阵亡/撤离结算时才解锁无尽与排行榜（末关通关待无尽选择时也写解锁）。',
-    docRef: '文档 · 第三局开始 / 第三次回到天脊；当前实现：preview_projectile_join → preview_after_projectile（Docs/Testing/FlowSystem/86、87、88）',
+    note: '当前实现：preview_projectile_join → preview_after_projectile；出发门槛为 character_1_relic_candidates 1 级（费用 20 源液，入段余额保底 20），加入角色 Character_Rayne（兼容旧档 character_3）。该段配置 unlockEndlessAndLeaderboardOnRunCompletion=1：成功出发不解锁，指定抛射副官的对局通关/阵亡/撤离结算时才解锁无尽与排行榜（末关通关待无尽选择时也写解锁）。抛射营救链使用 SO_抛射救援事件组_测试、SO_抛射营救战前事件_测试、SO_抛射战后营救事件组_测试 与「发现受困的抛射副官」事件，必须先战后营救，战败不解锁；见 90-rescue-event-battles.md。',
+    docRef: '文档 · 第三局开始 / 第三次回到天脊 / 营救战斗；当前实现：preview_projectile_join → preview_after_projectile（Docs/Testing/FlowSystem/86、87、88、90）',
   },
   {
     id: 'fourth-run-endless',

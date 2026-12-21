@@ -52,15 +52,39 @@ public sealed class RunEventTriggerContractTests
     {
         using AssemblyDefinition assembly = ReadPlugin();
         TypeDefinition bridge = RequireType(assembly, BridgeType);
-        MethodDefinition buildLibrary = RequireMethod(bridge, "BuildRunEventLibraryState");
+        MethodDefinition buildGroup = RequireMethod(bridge, "BuildRunEventGroupState");
         MethodDefinition resolveName = RequireMethod(bridge, "ResolveRunEventGroupName");
         string[] resolveStrings = LoadedStrings(resolveName).ToArray();
 
-        Assert.Contains(Calls(buildLibrary), IsCall(BridgeType, "ResolveRunEventGroupName"));
-        Assert.Contains("name", LoadedStrings(buildLibrary));
+        Assert.Contains(Calls(buildGroup), IsCall(BridgeType, "ResolveRunEventGroupName"));
+        Assert.Contains("name", LoadedStrings(buildGroup));
         Assert.Contains("SO_", resolveStrings);
         Assert.Contains("事件组", resolveStrings);
         Assert.Contains("组", resolveStrings);
+    }
+
+    [Fact]
+    public void RuntimeQuery_IncludesFlowRescueGroupsAndFallsBackToEventTitle()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition query = RequireMethod(bridge, "QueryRunEvents");
+        MethodDefinition trigger = RequireMethod(bridge, "TriggerRunEvent");
+        MethodDefinition findGroup = RequireMethod(bridge, "FindRunEventGroup");
+        MethodDefinition collectFlowGroups = RequireMethod(bridge, "CollectRunEventFlowGroups");
+        MethodDefinition resolveName = RequireMethod(bridge, "ResolveRunEventGroupName");
+        string[] collectStrings = LoadedStrings(collectFlowGroups).ToArray();
+        string[] resolveStrings = LoadedStrings(resolveName).ToArray();
+
+        Assert.Contains(Calls(query), IsCall(BridgeType, "CollectRunEventFlowGroups"));
+        Assert.Contains(Calls(trigger), IsCall(BridgeType, "FindRunEventGroup"));
+        Assert.Contains(Calls(findGroup), IsCall(BridgeType, "CollectRunEventFlowGroups"));
+        Assert.Contains("Entry", collectStrings);
+        Assert.Contains("flowConfig", collectStrings);
+        Assert.Contains("eventGroups", collectStrings);
+        Assert.Contains(Calls(resolveName), IsCall(BridgeType, "ResolveLocalizedText"));
+        Assert.Contains("events", resolveStrings);
+        Assert.Contains("title", resolveStrings);
     }
 
     [Fact]

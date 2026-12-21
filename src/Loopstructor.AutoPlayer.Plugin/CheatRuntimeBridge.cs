@@ -1414,6 +1414,7 @@ internal sealed class CheatRuntimeBridge
         {
             libraries.Add(BuildRunEventLibraryState(library, ReferenceEquals(library, layerLibrary), runtime));
         }
+        AppendRunEventFlowGroups(libraries, CollectRunEventFlowGroups(session), runtime);
 
         data["libraries"] = libraries;
         if (libraries.Count == 0)
@@ -1507,7 +1508,7 @@ internal sealed class CheatRuntimeBridge
                 "EVENT_LIBRARY_NOT_FOUND");
         }
 
-        object? group = FindRunEventGroup(library, groupId);
+        object? group = FindRunEventGroup(library, groupId, session);
         if (group == null)
         {
             return CheatExecutionResult.Fail(
@@ -1973,10 +1974,73 @@ internal sealed class CheatRuntimeBridge
         return libraries;
     }
 
-    private static object? FindRunEventGroup(object library, string groupId)
+    private static List<object> CollectRunEventFlowGroups(object? session)
     {
-        if (GetMember(library, "groups") is not IEnumerable groups) return null;
-        foreach (object? group in groups)
+        List<object> groups = new();
+        if (session == null) return groups;
+        object? entry = GetMember(session, "Entry");
+        object? flowConfig = entry == null ? null : GetMember(entry, "flowConfig");
+        if (flowConfig == null || GetMember(flowConfig, "eventGroups") is not IEnumerable configuredGroups) return groups;
+
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (object? group in configuredGroups)
+        {
+            if (group == null) continue;
+            string id = GetMember(group, "groupId") as string ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) continue;
+            groups.Add(group);
+        }
+
+        return groups;
+    }
+
+    private static void AppendRunEventFlowGroups(JArray libraries, List<object> flowGroups, object runtime)
+    {
+        if (libraries.Count == 0 || flowGroups.Count == 0) return;
+        JObject? target = null;
+        foreach (JToken token in libraries)
+        {
+            if (token is JObject candidate && candidate.Value<bool?>("current") == true)
+            {
+                target = candidate;
+                break;
+            }
+        }
+
+        target ??= libraries[0] as JObject;
+        if (target?["groups"] is not JArray groups) return;
+
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (JToken token in groups)
+        {
+            if (token is JObject group && group.Value<string>("id") is string id && !string.IsNullOrWhiteSpace(id))
+            {
+                seen.Add(id);
+            }
+        }
+
+        foreach (object flowGroup in flowGroups)
+        {
+            string id = GetMember(flowGroup, "groupId") as string ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) continue;
+            groups.Add(BuildRunEventGroupState(flowGroup, runtime));
+        }
+    }
+
+    private static object? FindRunEventGroup(object library, string groupId, object? session)
+    {
+        if (GetMember(library, "groups") is IEnumerable groups)
+        {
+            foreach (object? group in groups)
+            {
+                if (group != null && string.Equals(GetMember(group, "groupId") as string, groupId, StringComparison.Ordinal))
+                {
+                    return group;
+                }
+            }
+        }
+
+        foreach (object? group in CollectRunEventFlowGroups(session))
         {
             if (group != null && string.Equals(GetMember(group, "groupId") as string, groupId, StringComparison.Ordinal))
             {
@@ -2004,29 +2068,34 @@ internal sealed class CheatRuntimeBridge
         foreach (object? group in groups)
         {
             if (group == null) continue;
-            JArray eventItems = new();
-            if (GetMember(group, "events") is IEnumerable events)
-            {
-                foreach (object? runEvent in events)
-                {
-                    if (runEvent == null) continue;
-                    eventItems.Add(BuildRunEventState(runEvent));
-                }
-            }
-
-            groupItems.Add(new JObject
-            {
-                ["id"] = GetMember(group, "groupId") as string ?? string.Empty,
-                ["name"] = ResolveRunEventGroupName(group),
-                ["maxTriggersPerRun"] = GetMember(group, "maxTriggersPerRun") is int max ? max : 0,
-                ["canEnter"] = CanEnterRunEventGroup(runtime, group),
-                ["direct"] = !RunEventGroupHasBattleFlow(group),
-                ["events"] = eventItems
-            });
+            groupItems.Add(BuildRunEventGroupState(group, runtime));
         }
 
         state["groups"] = groupItems;
         return state;
+    }
+
+    private static JObject BuildRunEventGroupState(object group, object runtime)
+    {
+        JArray eventItems = new();
+        if (GetMember(group, "events") is IEnumerable events)
+        {
+            foreach (object? runEvent in events)
+            {
+                if (runEvent == null) continue;
+                eventItems.Add(BuildRunEventState(runEvent));
+            }
+        }
+
+        return new JObject
+        {
+            ["id"] = GetMember(group, "groupId") as string ?? string.Empty,
+            ["name"] = ResolveRunEventGroupName(group),
+            ["maxTriggersPerRun"] = GetMember(group, "maxTriggersPerRun") is int max ? max : 0,
+            ["canEnter"] = CanEnterRunEventGroup(runtime, group),
+            ["direct"] = !RunEventGroupHasBattleFlow(group),
+            ["events"] = eventItems
+        };
     }
 
     private static string ResolveRunEventGroupName(object group)
@@ -2034,14 +2103,34 @@ internal sealed class CheatRuntimeBridge
         string name = group is UnityEngine.Object unityObject ? unityObject.name : string.Empty;
         name = (name ?? string.Empty).Trim();
         if (name.StartsWith("SO_", StringComparison.Ordinal)) name = name.Substring(3).Trim();
-        foreach (string suffix in new[] { "事件组", "组" })
+        foreach (string suffix in new[] { "事件组_测试", "组_测试", "事件组", "组" })
         {
             if (!name.EndsWith(suffix, StringComparison.Ordinal)) continue;
             name = name.Substring(0, name.Length - suffix.Length).TrimEnd('_', ' ');
             break;
         }
 
+        if (!ContainsChinese(name) && GetMember(group, "events") is IEnumerable events)
+        {
+            foreach (object? runEvent in events)
+            {
+                if (runEvent == null) continue;
+                string title = ResolveLocalizedText(GetMember(runEvent, "title"));
+                if (!string.IsNullOrWhiteSpace(title)) return title;
+            }
+        }
+
         return name;
+    }
+
+    private static bool ContainsChinese(string value)
+    {
+        foreach (char character in value)
+        {
+            if (character >= '\u4E00' && character <= '\u9FFF') return true;
+        }
+
+        return false;
     }
 
     private static bool CanEnterRunEventGroup(object runtime, object group)

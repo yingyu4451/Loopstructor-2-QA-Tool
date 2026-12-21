@@ -178,7 +178,7 @@ onMounted(() => {
       <header class="section-heading">
         <div class="heading-with-icon">
           <ScriptText :size="21" />
-          <div><h2>事件</h2><p>直接开启新版白盒事件组，省去走地图。只列出当前对局已加载的事件库。</p></div>
+          <div><h2>事件</h2><p>直接开启新版白盒事件组，省去走地图。只列出当前对局已加载的事件库与流程事件组。</p></div>
         </div>
         <div class="action-bar">
           <button class="btn btn-outline btn-sm button secondary compact" :disabled="!store.connected || loading" @click="refresh"><RefreshCw :size="16" />刷新</button>

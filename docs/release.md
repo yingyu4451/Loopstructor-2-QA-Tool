@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.155
+./scripts/package.ps1 -Version 0.6.156
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.155-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.155-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.156-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.156-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.155",
+  "version": "0.6.156",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.155-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.156-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.154",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.154-to-0.6.155-win-x64.delta.zip",
+      "fromVersion": "0.6.155",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.155-to-0.6.156-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.155
-git push origin v0.6.155
+git tag v0.6.156
+git push origin v0.6.156
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.155
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.156
+
+- 事件页同步当前流程的强制事件组：读取 `SO_PlayerFlowCfg.eventGroups` 并追加到当前事件组列表，显示/可直接触发开场的「发现受困的X副官」等救援事件；组资产名为英文时使用组内首个事件的中文标题，避免出现 `LinkRescueGroup_Test` 这类内部名。
+- 触发事件组时同样会查流程事件组，不再只查事件库 `groups`；事件库原有组与显示保持不变。
+- 主线流程测试补齐第 3 局丢失的抛射副官营救链检查：抛射营救战前事件 → 发现受困的抛射副官 → 战后营救事件组，含战败不解锁与营救前不提前结束整层。
+- 测试：.NET 799、desktop vitest 86、node:test 10；Release 构建 0 警告；Electron 路由 smoke 通过。
 
 ### 0.6.155
 
