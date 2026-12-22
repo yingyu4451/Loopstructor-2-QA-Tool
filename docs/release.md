@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.156
+./scripts/package.ps1 -Version 0.6.157
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.156-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.156-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.157-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.157-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.156",
+  "version": "0.6.157",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.156-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.157-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
-      "fromVersion": "0.6.155",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.155-to-0.6.156-win-x64.delta.zip",
+      "fromVersion": "0.6.156",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.156-to-0.6.157-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.156
-git push origin v0.6.156
+git tag v0.6.157
+git push origin v0.6.157
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,19 @@ git push origin v0.6.156
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.157
+
+- 修复正常连接即污染证据：快捷键开关与获取池模式不再算作游戏写入；未接管速度时交还游戏速度（`followGame`）不写作弊标记，只有真正改变游戏状态的写入才写入作弊标记。Host 仅在命令成功回执后记为已应用，失败或自动游玩拒绝时按节流重试；场景切换（含同名场景重载）、作弊重开或重连后重新下发常驻作弊项、游戏速度、快捷键、获取池、奖励箱旁路与受击闪白。断开连接时界面同步清除实时作弊状态。
+- 修复 0.6.156 流程强制事件组：按组来源（事件库 / 流程配置）正确设置事件快照的 `flowOverride`，并兼容旧构建的 `m_entry` 字段；「触发事件组」在流程组解析失败或状态异常时清理事件流程、销毁临时对象、恢复节点快照与 UI 锁，不再留下卡死流程。含内部战斗的流程组仍通过地图事件节点上的「触发事件组」开启，「直接触发」继续拒绝含内部战斗的组。
+- 修复愿望单胜利/失败分支的副作用：改走游戏 `ShowResult` 纯展示并接管返回按钮，只关闭预览、不写结算文件、不自动上传、不占用正式结算的上传机会；缺少安全预览入口时提示并拒绝，不再回退到生产结算入口。
+- 读档事务新增写前日志与启动自动恢复：事务在目录替换途中被终止时，下次启动自动还原回滚目录或清理残留 staging，不在存档目录缺失的中间态留下数据丢失风险。自动备份的内容指纹增加 15 秒文件哈希缓存（复制前后与步骤/来源变化时强制重算），内容探测间隔放宽到 3 秒，保留清理与计数刷新按 30 秒节流，不再每 850ms 枚举备份根。
+- Host 轮询改为关键状态变化立即推送、仅帧率/时间线等易变数据最多每 2 秒刷新一次；游戏退出、插件未启用或目录消失时立即清理连接/作弊状态并推送界面；Editor 编译或域重载期间保留选择并在心跳恢复后自动重连，不再 10 秒后清空目标。
+- 自动游玩写后对账：开局弹射点确认 Pending 时拒绝开始/暂停/停止并保持只读对账；防线扩建画轨 Pending 走结构写 guard 对账、不重复画轨，无法确定结果时要求重启进程；修复背包/弹射点查询失败计数未清零；Paused 状态拒绝新的开始命令。
+- 兼容性与性能：指纹或运行时契约未通过时不再安装奖励箱旁路、受击闪白、车辆升级诊断等补丁，也不在 Tick 中执行每秒探测，仅保留只读状态上报。插件缓存类型与反射成员，HUD 进度和旧存档扫描按 TTL 复用，不再每秒全程序集扫描或递归扫旧档；地图跳转纯刷新限频 10Hz 并缓存节点属性；敌人叠加关闭时跳过 OnGUI 与每帧清空；消除每帧场景名读取分配；隔离 QA 状态文件按有意义变化写入（帧统计最长 20 秒一次）。
+- Unity Editor Bridge：`Assembly-CSharp.dll` 哈希按路径、长度、最后写入时间缓存，心跳复用进程 ID 与可执行文件路径；`EditorRunStatusReader` 状态读取增加 2 秒缓存并缓存反射句柄，降低 Editor / Play Mode 主线程卡顿。
+- 工具容错与界面：`settings.json` 单个字段类型或枚举非法时只回退该字段并保留其余设置（JSON 语法损坏仍隔离原文件）；更新失败后更新窗口自动重新拉起原安装的 Manager；Editor 关闭作弊同步取消遗物批处理；修复对象页怪物空态误用战车筛选文案、生成位置输入 300ms 防抖、自动游玩期间禁用获取池切换并显示原因。
+- 测试：.NET 896、desktop vitest 95、node:test 14、Playwright E2E 4 项通过；Release 构建 0 警告。
 
 ### 0.6.156
 

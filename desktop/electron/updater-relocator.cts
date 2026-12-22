@@ -21,6 +21,17 @@ export interface ElectronUpdaterCleanupHandoffPlan {
   environment: NodeJS.ProcessEnv
 }
 
+export interface ManagerRelaunchPlan {
+  executablePath: string
+  workingDirectory: string
+  arguments: string[]
+}
+
+export interface ManagerDevelopmentLayout {
+  executablePath: string
+  appDirectory: string
+}
+
 export async function applyUpdateAndScheduleManagerExit(
   applyUpdate: () => Promise<unknown>,
   scheduleExit: () => void,
@@ -90,6 +101,36 @@ export function isRuntimeOutsideTarget(runtimeExecutable: string, targetRoot: st
   const runtime = path.resolve(runtimeExecutable)
   const target = path.resolve(targetRoot)
   return !isContained(target, runtime)
+}
+
+export function resolveManagerRelaunchExecutable(
+  targetRoot: string | null | undefined,
+  development?: ManagerDevelopmentLayout,
+): ManagerRelaunchPlan | undefined {
+  const normalizedTarget = targetRoot?.trim()
+  if (!normalizedTarget) return undefined
+  const target = path.resolve(normalizedTarget)
+  if (!isRegularDirectory(target)) return undefined
+
+  const launcher = path.join(target, 'Loopstructor-2-QA-Tool.exe')
+  if (isRegularFile(launcher)) {
+    return { executablePath: launcher, workingDirectory: target, arguments: [] }
+  }
+
+  const manager = path.join(target, 'manager', 'Loopstructor-2-QA-Tool.exe')
+  if (isRegularFile(manager)) {
+    return { executablePath: manager, workingDirectory: path.dirname(manager), arguments: [] }
+  }
+
+  if (development) {
+    const executable = path.resolve(development.executablePath)
+    const appDirectory = path.resolve(development.appDirectory)
+    if (isRegularFile(executable) && isRegularDirectory(appDirectory)) {
+      return { executablePath: executable, workingDirectory: appDirectory, arguments: [appDirectory] }
+    }
+  }
+
+  return undefined
 }
 
 export function createElectronUpdaterCleanupHandoffPlan(
@@ -261,6 +302,24 @@ function normalizeFile(value: string): string {
 function isContained(parent: string, candidate: string): boolean {
   const relative = path.relative(parent, candidate)
   return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
+}
+
+function isRegularFile(candidate: string): boolean {
+  try {
+    const stats = fs.lstatSync(candidate)
+    return stats.isFile() && !stats.isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+function isRegularDirectory(candidate: string): boolean {
+  try {
+    const stats = fs.lstatSync(candidate)
+    return stats.isDirectory() && !stats.isSymbolicLink()
+  } catch {
+    return false
+  }
 }
 
 function pathsEqual(left: string, right: string): boolean {

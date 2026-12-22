@@ -13,6 +13,7 @@ import {
   stripUpdaterTransportArguments,
   isRuntimeOutsideTarget,
   isStagedUpdaterRun,
+  resolveManagerRelaunchExecutable,
   stageElectronUpdaterRuntime,
 } from './updater-relocator.cjs'
 
@@ -137,6 +138,100 @@ test('copies the launcher executable while hard-linking the remaining runtime', 
 
     assert.notEqual(fs.statSync(plan.executablePath).ino, fs.statSync(executable).ino)
     assert.equal(fs.statSync(path.join(plan.destinationRoot, 'resources', 'app.asar')).ino, fs.statSync(asar).ino)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('relaunches the installed root launcher without updater arguments', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loopstructor-manager-relaunch-launcher-test-'))
+  try {
+    const target = path.join(root, 'Loopstructor-2-QA-Tool')
+    const launcher = path.join(target, 'Loopstructor-2-QA-Tool.exe')
+    const manager = path.join(target, 'manager', 'Loopstructor-2-QA-Tool.exe')
+    fs.mkdirSync(path.dirname(manager), { recursive: true })
+    fs.writeFileSync(launcher, 'launcher')
+    fs.writeFileSync(manager, 'manager')
+
+    const plan = resolveManagerRelaunchExecutable(target)
+
+    assert.ok(plan)
+    assert.equal(plan.executablePath, launcher)
+    assert.equal(plan.workingDirectory, target)
+    assert.deepEqual(plan.arguments, [])
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('relaunches the manager executable when only the manager directory is installed', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loopstructor-manager-relaunch-manager-test-'))
+  try {
+    const target = path.join(root, 'Loopstructor-2-QA-Tool')
+    const manager = path.join(target, 'manager', 'Loopstructor-2-QA-Tool.exe')
+    fs.mkdirSync(path.dirname(manager), { recursive: true })
+    fs.writeFileSync(manager, 'manager')
+
+    const plan = resolveManagerRelaunchExecutable(target)
+
+    assert.ok(plan)
+    assert.equal(plan.executablePath, manager)
+    assert.equal(plan.workingDirectory, path.dirname(manager))
+    assert.deepEqual(plan.arguments, [])
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('does not relaunch when the target root or installed executable is missing', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loopstructor-manager-relaunch-missing-test-'))
+  try {
+    const emptyTarget = path.join(root, 'empty')
+    const missingTarget = path.join(root, 'missing')
+    const development = {
+      executablePath: path.join(root, 'electron.exe'),
+      appDirectory: path.join(root, 'desktop'),
+    }
+    fs.mkdirSync(emptyTarget, { recursive: true })
+    fs.mkdirSync(development.appDirectory, { recursive: true })
+    fs.writeFileSync(development.executablePath, 'electron')
+
+    assert.equal(resolveManagerRelaunchExecutable(undefined), undefined)
+    assert.equal(resolveManagerRelaunchExecutable('   '), undefined)
+    assert.equal(resolveManagerRelaunchExecutable(missingTarget), undefined)
+    assert.equal(resolveManagerRelaunchExecutable(emptyTarget), undefined)
+    assert.equal(resolveManagerRelaunchExecutable(undefined, development), undefined)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('relaunches the development Electron app when no installed executable exists', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loopstructor-manager-relaunch-dev-test-'))
+  try {
+    const target = path.join(root, 'repository')
+    const development = {
+      executablePath: path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe'),
+      appDirectory: path.join(target, 'desktop'),
+    }
+    fs.mkdirSync(development.appDirectory, { recursive: true })
+    fs.mkdirSync(path.dirname(development.executablePath), { recursive: true })
+    fs.writeFileSync(development.executablePath, 'electron')
+
+    const plan = resolveManagerRelaunchExecutable(target, development)
+
+    assert.ok(plan)
+    assert.equal(plan.executablePath, development.executablePath)
+    assert.equal(plan.workingDirectory, development.appDirectory)
+    assert.deepEqual(plan.arguments, [development.appDirectory])
+    assert.equal(plan.arguments.some(argument => argument.toLowerCase() === '--updater'), false)
+    assert.equal(
+      resolveManagerRelaunchExecutable(target, {
+        executablePath: development.executablePath,
+        appDirectory: path.join(root, 'missing-desktop'),
+      }),
+      undefined,
+    )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

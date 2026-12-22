@@ -132,7 +132,7 @@ async function clearVehicles(command: string, message: string) {
       </header>
       <div class="search-row">
         <label class="input input-bordered search-box"><Search :size="17" /><input v-model="search" name="vehicle-search" autocomplete="off" aria-label="搜索战车" placeholder="搜索中文名、枚举或系列…" /></label>
-        <CatalogPoolSwitch />
+        <CatalogPoolSwitch :disabled="store.writeLocked" />
       </div>
       <div class="tabs tabs-box type-switcher" role="group" aria-label="战车类型">
         <button class="tab" :class="{ active: activeType === 'all' }" :aria-pressed="activeType === 'all'" @click="activeType = 'all'">全部</button>
@@ -225,4 +225,3 @@ async function clearVehicles(command: string, message: string) {
     </section>
   </div>
 </template>
-

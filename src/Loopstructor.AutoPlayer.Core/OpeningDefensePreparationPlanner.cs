@@ -970,6 +970,10 @@ public sealed class OpeningDefensePreparationPlanner
             return;
         }
 
+        // A successful inventory read ends the current read-failure streak. Without this reset the
+        // counter shared with queryCatapults continues from the previous phase and the next single
+        // transient failure can prematurely hard-stop the opening defense preparation.
+        _catapultReadAttempts = 0;
         JObject state = State(result);
         List<JObject> matchingInventory = (state["items"] as JArray)?.OfType<JObject>()
             .Where(candidate =>

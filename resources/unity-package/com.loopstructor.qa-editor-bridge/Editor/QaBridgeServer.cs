@@ -19,6 +19,8 @@ namespace Loopstructor.QA.EditorBridge
     {
         private const int SchemaVersion = 1;
         private const int ProtocolVersion = 1;
+        private static readonly string ZeroSha256 = new string('0', 64);
+        private readonly object m_assemblyHashLock = new object();
         private HttpListener m_listener;
         private Thread m_listenerThread;
         private string m_token;
@@ -26,8 +28,16 @@ namespace Loopstructor.QA.EditorBridge
         private string m_projectRoot;
         private string m_artifactRoot;
         private string m_rendezvousPath;
+        private string m_instancesRoot = string.Empty;
+        private string m_displayName = string.Empty;
+        private string m_unityExecutablePath = string.Empty;
         private string m_runtimeMessage = "进入 Play Mode 后启用运行控制。";
+        private string m_assemblyHashPath = string.Empty;
+        private long m_assemblyHashLength = -1;
+        private DateTime m_assemblyHashWriteUtc = DateTime.MinValue;
+        private string m_assemblyHashValue = ZeroSha256;
         private int m_port;
+        private int m_processId;
         private bool m_disposed;
         private double m_nextHeartbeat;
 
@@ -36,10 +46,26 @@ namespace Loopstructor.QA.EditorBridge
         {
             if (m_listener != null || m_disposed) return;
             m_projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            m_instanceId = "editor-" + Process.GetCurrentProcess().Id;
+            using (Process process = Process.GetCurrentProcess())
+            {
+                m_processId = process.Id;
+                try
+                {
+                    m_unityExecutablePath = process.MainModule?.FileName ?? string.Empty;
+                }
+                catch (Exception)
+                {
+                    m_unityExecutablePath = string.Empty;
+                }
+            }
+            if (string.IsNullOrEmpty(m_unityExecutablePath))
+                m_unityExecutablePath = EditorApplication.applicationPath ?? string.Empty;
+            m_instanceId = "editor-" + m_processId;
+            m_displayName = "Unity Editor · " + Path.GetFileName(m_projectRoot);
             m_token = CreateRandomHex(32);
             string projectId = HashText(m_projectRoot).Substring(0, 16);
             string dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LoopstructorAutoPlayer");
+            m_instancesRoot = Path.Combine(dataRoot, "editor-instances");
             m_artifactRoot = Path.Combine(dataRoot, "artifacts", "editor", projectId);
             Directory.CreateDirectory(m_artifactRoot);
             StartListener();
@@ -87,23 +113,18 @@ namespace Loopstructor.QA.EditorBridge
         public void RefreshRegistration()
         {
             if (m_disposed || string.IsNullOrEmpty(m_instanceId)) return;
-            string instancesRoot = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LoopstructorAutoPlayer",
-                "editor-instances");
-            Directory.CreateDirectory(instancesRoot);
-            m_rendezvousPath = Path.Combine(instancesRoot, m_instanceId + ".json");
-            string assemblyPath = Path.Combine(m_projectRoot, "Library", "ScriptAssemblies", "Assembly-CSharp.dll");
+            Directory.CreateDirectory(m_instancesRoot);
+            m_rendezvousPath = Path.Combine(m_instancesRoot, m_instanceId + ".json");
             JObject payload = new JObject
             {
                 ["schemaVersion"] = SchemaVersion,
                 ["protocolVersion"] = ProtocolVersion,
                 ["instanceId"] = m_instanceId,
                 ["kind"] = "editor",
-                ["processId"] = Process.GetCurrentProcess().Id,
-                ["displayName"] = "Unity Editor · " + Path.GetFileName(m_projectRoot),
+                ["processId"] = m_processId,
+                ["displayName"] = m_displayName,
                 ["projectPath"] = m_projectRoot,
-                ["unityExecutablePath"] = Process.GetCurrentProcess().MainModule.FileName,
+                ["unityExecutablePath"] = m_unityExecutablePath,
                 ["unityVersion"] = Application.unityVersion,
                 ["gameVersion"] = Application.version,
                 ["sceneName"] = SceneManager.GetActiveScene().name,
@@ -112,7 +133,7 @@ namespace Loopstructor.QA.EditorBridge
                 ["compiling"] = EditorApplication.isCompiling,
                 ["port"] = m_port,
                 ["token"] = m_token,
-                ["assemblySha256"] = HashFile(assemblyPath),
+                ["assemblySha256"] = GetAssemblySha256(),
                 ["artifactRoot"] = m_artifactRoot,
                 ["lastSeenAt"] = DateTime.UtcNow.ToString("O")
             };
@@ -228,7 +249,14 @@ namespace Loopstructor.QA.EditorBridge
             }
             catch (Exception exception)
             {
-                WriteJson(context.Response, 500, new JObject { ["success"] = false, ["error"] = exception.Message });
+                try
+                {
+                    WriteJson(context.Response, 500, new JObject { ["success"] = false, ["error"] = exception.Message });
+                }
+                catch
+                {
+                    try { context.Response.Close(); } catch { }
+                }
             }
         }
 
@@ -241,7 +269,7 @@ namespace Loopstructor.QA.EditorBridge
                 ["schemaVersion"] = SchemaVersion,
                 ["protocolVersion"] = ProtocolVersion,
                 ["instanceId"] = m_instanceId,
-                ["processId"] = Process.GetCurrentProcess().Id,
+                ["processId"] = m_processId,
                 ["projectPath"] = m_projectRoot,
                 ["unityVersion"] = Application.unityVersion,
                 ["gameVersion"] = Application.version,
@@ -249,7 +277,7 @@ namespace Loopstructor.QA.EditorBridge
                 ["mode"] = CurrentMode,
                 ["runtimeReady"] = UnityEditorCheatBridge.IsRunning,
                 ["compiling"] = EditorApplication.isCompiling,
-                ["assemblySha256"] = HashFile(Path.Combine(m_projectRoot, "Library", "ScriptAssemblies", "Assembly-CSharp.dll")),
+                ["assemblySha256"] = GetAssemblySha256(),
                 ["message"] = m_runtimeMessage
             };
             if (UnityEditorCheatBridge.IsRunning)
@@ -282,16 +310,22 @@ namespace Loopstructor.QA.EditorBridge
                 return reader.ReadToEnd();
         }
 
-        /// <summary>写入 JSON 响应并关闭输出流。</summary>
+        /// <summary>写入 JSON 响应并释放响应资源。</summary>
         private static void WriteJson(HttpListenerResponse response, int statusCode, JToken payload)
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(payload.ToString(Formatting.None));
-            response.StatusCode = statusCode;
-            response.ContentType = "application/json; charset=utf-8";
-            response.ContentLength64 = bytes.Length;
-            response.KeepAlive = false;
-            response.OutputStream.Write(bytes, 0, bytes.Length);
-            response.OutputStream.Close();
+            try
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(payload.ToString(Formatting.None));
+                response.StatusCode = statusCode;
+                response.ContentType = "application/json; charset=utf-8";
+                response.ContentLength64 = bytes.Length;
+                response.KeepAlive = false;
+                response.OutputStream.Write(bytes, 0, bytes.Length);
+            }
+            finally
+            {
+                try { response.Close(); } catch { }
+            }
         }
 
         /// <summary>取得一个临时可用回环端口。</summary>
@@ -312,6 +346,69 @@ namespace Loopstructor.QA.EditorBridge
             StringBuilder result = new StringBuilder(value.Length * 2);
             for (int index = 0; index < value.Length; index++) result.Append(value[index].ToString("x2"));
             return result.ToString();
+        }
+
+        /// <summary>读取 Assembly-CSharp.dll 的 SHA-256；路径、长度与最后写入时间未变时复用缓存结果。</summary>
+        private string GetAssemblySha256()
+        {
+            string path = Path.Combine(m_projectRoot, "Library", "ScriptAssemblies", "Assembly-CSharp.dll");
+            lock (m_assemblyHashLock)
+            {
+                if (!TryReadFileStamp(path, out long length, out DateTime writeUtc))
+                {
+                    ResetAssemblyHashCache();
+                    return ZeroSha256;
+                }
+
+                if (string.Equals(m_assemblyHashPath, path, StringComparison.Ordinal)
+                    && m_assemblyHashLength == length
+                    && m_assemblyHashWriteUtc == writeUtc)
+                    return m_assemblyHashValue;
+
+                string hash = HashFile(path);
+                if (string.Equals(hash, ZeroSha256, StringComparison.Ordinal)
+                    || !TryReadFileStamp(path, out long verifiedLength, out DateTime verifiedWriteUtc)
+                    || verifiedLength != length
+                    || verifiedWriteUtc != writeUtc)
+                {
+                    // 读取失败或计算期间文件被改写：本次照常返回，但不缓存，下次重新计算。
+                    ResetAssemblyHashCache();
+                    return hash;
+                }
+
+                m_assemblyHashPath = path;
+                m_assemblyHashLength = length;
+                m_assemblyHashWriteUtc = writeUtc;
+                m_assemblyHashValue = hash;
+                return hash;
+            }
+        }
+
+        /// <summary>读取文件长度与最后写入时间；文件不可用时返回 false。</summary>
+        private static bool TryReadFileStamp(string path, out long length, out DateTime writeUtc)
+        {
+            length = 0;
+            writeUtc = DateTime.MinValue;
+            try
+            {
+                FileInfo info = new FileInfo(path);
+                if (!info.Exists) return false;
+                length = info.Length;
+                writeUtc = info.LastWriteTimeUtc;
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>清空哈希缓存元数据；调用方需持有 m_assemblyHashLock。</summary>
+        private void ResetAssemblyHashCache()
+        {
+            m_assemblyHashPath = string.Empty;
+            m_assemblyHashLength = -1;
+            m_assemblyHashWriteUtc = DateTime.MinValue;
         }
 
         /// <summary>计算文件 SHA-256；文件不可用时返回 64 个零。</summary>

@@ -144,6 +144,8 @@ public sealed class AutoPlayerStatus
     public AutomationStage Stage { get; set; } = AutomationStage.WaitingForGame;
     public string StageDetail { get; set; } = string.Empty;
     public string Scene { get; set; } = string.Empty;
+    /// <summary>当前 Unity 场景实例句柄；同名场景重载时也能观察为一次场景切换。</summary>
+    public int SceneHandle { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string CompanyName { get; set; } = string.Empty;
     public string GameVersion { get; set; } = string.Empty;
@@ -509,8 +511,6 @@ public static class CheatCommands
         RemoveAllRelics,
         SpawnEnemy,
         SetMapSkipEnabled,
-        SetHotkeysEnabled,
-        SetCatalogPoolMode,
         SetTimeSpeed
     };
 
@@ -536,6 +536,25 @@ public static class CheatCommands
     public static bool IsMutationCommand(string? command) =>
         !string.IsNullOrWhiteSpace(command) &&
         Mutations.Contains(command ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 只有真正改变游戏运行时状态的命令才写入作弊标记。快捷键开关和获取池模式只改变
+    /// 工具自身的监听/筛选行为；交还游戏速度（followGame）在没有接管时是空操作。
+    /// </summary>
+    public static bool IsTaintableMutation(
+        string? command,
+        JObject? arguments,
+        bool timeSpeedOverrideActive)
+    {
+        if (!IsMutationCommand(command)) return false;
+        if (string.Equals(command, SetTimeSpeed, StringComparison.OrdinalIgnoreCase) &&
+            arguments?.Value<bool?>("followGame") == true)
+        {
+            return timeSpeedOverrideActive;
+        }
+
+        return true;
+    }
 
     public static bool IsAutoPlayObservationCommand(string? command) =>
         !string.IsNullOrWhiteSpace(command) &&

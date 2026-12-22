@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
@@ -14,7 +15,10 @@ namespace Loopstructor.AutoPlayer.Plugin;
 /// </summary>
 internal static class MapSkipPatch
 {
+    private const float RevealRefreshIntervalSeconds = 0.1f;
     private static readonly RuntimeFeatureFlag EnabledState = new();
+    private static readonly ConcurrentDictionary<Type, SingletonAccessor> SingletonAccessors = new();
+    private static readonly ConcurrentDictionary<(Type Type, string Name), MemberAccessor> MemberAccessors = new();
     private static Action<string> _log = _ => { };
     private static Type? _mapNodeUiType;
     private static Type? _uiButtonType;
@@ -24,11 +28,13 @@ internal static class MapSkipPatch
     private static Type? _waveProgressControllerType;
     private static Type? _gameControllerType;
     private static Type? _guiSaveHandlerType;
+    private static PropertyInfo? _canReadyProperty;
     private static Vector2Int? _pendingTarget;
     private static int _pendingMapStage;
     private static int _activeMapInstanceId;
     private static bool _observedMap;
     private static string _lastDiagnostic = string.Empty;
+    private static float _nextRevealAt;
 
     public static bool Installed { get; private set; }
     public static bool Enabled => EnabledState.Value;
@@ -108,6 +114,7 @@ internal static class MapSkipPatch
         {
             harmony.Patch(leftDown, prefix: new HarmonyMethod(mapNodePrefix) { priority = Priority.First });
             harmony.Patch(buttonLeftDown, prefix: new HarmonyMethod(buttonPrefix) { priority = Priority.First });
+            _canReadyProperty = canReady;
             Installed = true;
             _log("地图跳关已接入地图节点和底层按钮的左键输入流程。");
             return true;
@@ -143,6 +150,7 @@ internal static class MapSkipPatch
         _activeMapInstanceId = 0;
         _observedMap = false;
         _lastDiagnostic = string.Empty;
+        _nextRevealAt = 0f;
         _log(enabled ? "地图跳关已开启，可以选择当前进度之后的任意节点。" : "地图跳关已关闭，地图可达性已恢复。");
         return true;
     }
@@ -153,6 +161,14 @@ internal static class MapSkipPatch
     public static void Tick()
     {
         if (!Enabled) return;
+
+        // Pending jumps (captured by the input prefix) must execute immediately. The pure
+        // reachability refresh only needs ~10 Hz; without this throttle the whole map node
+        // hierarchy was scanned and reflected on every rendered frame while map skip was on.
+        bool hasPendingTarget = _pendingTarget.HasValue;
+        float now = Time.realtimeSinceStartup;
+        if (!hasPendingTarget && now < _nextRevealAt) return;
+        _nextRevealAt = now + RevealRefreshIntervalSeconds;
 
         object? mapUi = TryGetSingleton(_roomMapUiType);
         if (IsUnityNull(mapUi))
@@ -223,6 +239,7 @@ internal static class MapSkipPatch
         _activeMapInstanceId = 0;
         _observedMap = false;
         _lastDiagnostic = string.Empty;
+        _nextRevealAt = 0f;
     }
 
     /// <summary>
@@ -653,21 +670,24 @@ internal static class MapSkipPatch
             }
         }
 
-        Component[] nodes = mapComponent.GetComponentsInChildren(_mapNodeUiType, true);
-        for (int index = 0; index < nodes.Length; index++)
+        PropertyInfo? canReady = _canReadyProperty;
+        if (canReady?.CanWrite == true)
         {
-            Component node = nodes[index];
-            if (!TryGetNodePosition(node, out Vector2Int position) ||
-                !MapJumpVisibilityPolicy.ShouldExposeForFreeJump(position.y, currentLayer))
+            Component[] nodes = mapComponent.GetComponentsInChildren(_mapNodeUiType, true);
+            for (int index = 0; index < nodes.Length; index++)
             {
-                continue;
-            }
+                Component node = nodes[index];
+                if (!TryGetNodePosition(node, out Vector2Int position) ||
+                    !MapJumpVisibilityPolicy.ShouldExposeForFreeJump(position.y, currentLayer))
+                {
+                    continue;
+                }
 
-            PropertyInfo? canReady = AccessTools.Property(node.GetType(), "CanReady");
-            if (canReady?.CanWrite == true && canReady.GetValue(node, null) is bool current && !current)
-            {
-                canReady.SetValue(node, true, null);
-                changed = true;
+                if (canReady.GetValue(node, null) is bool current && !current)
+                {
+                    canReady.SetValue(node, true, null);
+                    changed = true;
+                }
             }
         }
 
@@ -825,18 +845,10 @@ internal static class MapSkipPatch
         if (type == null) return null;
         try
         {
-            PropertyInfo? property = type.GetProperty(
-                "Instance",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy);
-            if (property != null) return property.GetValue(null, null);
-
-            FieldInfo? field = type.GetField(
-                                   "Instance",
-                                   BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy)
-                               ?? type.GetField(
-                                   "instance",
-                                   BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy);
-            return field?.GetValue(null);
+            SingletonAccessor accessor = GetSingletonAccessor(type);
+            return accessor.InstanceProperty != null
+                ? accessor.InstanceProperty.GetValue(null, null)
+                : accessor.InstanceField?.GetValue(null);
         }
         catch
         {
@@ -847,12 +859,68 @@ internal static class MapSkipPatch
     private static object? GetMember(object? target, string name)
     {
         if (target == null) return null;
-        Type type = target.GetType();
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
+        return GetMemberAccessor(target.GetType(), name).GetValue(target);
+    }
+
+    private static SingletonAccessor GetSingletonAccessor(Type type)
+    {
+        if (SingletonAccessors.TryGetValue(type, out SingletonAccessor? cached)) return cached;
+
+        const BindingFlags flags =
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+        PropertyInfo? property = type.GetProperty("Instance", flags);
+        FieldInfo? field = property == null
+            ? type.GetField("Instance", flags) ?? type.GetField("instance", flags)
+            : null;
+        SingletonAccessor accessor = property == null && field == null
+            ? MissingSingletonAccessor
+            : new SingletonAccessor(property, field);
+        return SingletonAccessors.GetOrAdd(type, accessor);
+    }
+
+    private static MemberAccessor GetMemberAccessor(Type type, string name)
+    {
+        (Type, string) key = (type, name);
+        if (MemberAccessors.TryGetValue(key, out MemberAccessor? cached)) return cached;
+
+        const BindingFlags flags =
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
         PropertyInfo? property = type.GetProperty(name, flags);
-        if (property != null) return property.GetValue(target, null);
-        FieldInfo? field = type.GetField(name, flags);
-        return field?.GetValue(target);
+        FieldInfo? field = property == null ? type.GetField(name, flags) : null;
+        MemberAccessor accessor = property == null && field == null
+            ? MissingMemberAccessor
+            : new MemberAccessor(property, field);
+        return MemberAccessors.GetOrAdd(key, accessor);
+    }
+
+    private static readonly SingletonAccessor MissingSingletonAccessor = new(null, null);
+    private static readonly MemberAccessor MissingMemberAccessor = new(null, null);
+
+    private sealed class SingletonAccessor
+    {
+        public SingletonAccessor(PropertyInfo? instanceProperty, FieldInfo? instanceField)
+        {
+            InstanceProperty = instanceProperty;
+            InstanceField = instanceField;
+        }
+
+        public PropertyInfo? InstanceProperty { get; }
+        public FieldInfo? InstanceField { get; }
+    }
+
+    private sealed class MemberAccessor
+    {
+        public MemberAccessor(PropertyInfo? property, FieldInfo? field)
+        {
+            Property = property;
+            Field = field;
+        }
+
+        public PropertyInfo? Property { get; }
+        public FieldInfo? Field { get; }
+
+        public object? GetValue(object target) =>
+            Property != null ? Property.GetValue(target, null) : Field?.GetValue(target);
     }
 
     private static int GetIntMember(object target, string name)

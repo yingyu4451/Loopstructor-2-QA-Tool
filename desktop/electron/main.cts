@@ -11,6 +11,7 @@ import {
   cleanupElectronUpdaterRuntimeCopy,
   isRuntimeOutsideTarget,
   isStagedUpdaterRun,
+  resolveManagerRelaunchExecutable,
   signalUpdaterWindowReady,
   stageElectronUpdaterRuntime,
   stripUpdaterTransportArguments,
@@ -20,6 +21,7 @@ let window: BrowserWindow | undefined
 let host: HostClient | undefined
 let updaterProcess: ChildProcessWithoutNullStreams | undefined
 let updaterFinished = false
+let updaterRelaunchPending = false
 let updateExitScheduled = false
 let quitAfterHostShutdown = false
 let hostShutdown: Promise<void> | undefined
@@ -203,7 +205,7 @@ function createUpdaterWindow(): void {
   })
   configureSecurity(window)
   window.on('close', (event) => {
-    if (updaterProcess && !updaterFinished) event.preventDefault()
+    if ((updaterProcess && !updaterFinished) || updaterRelaunchPending) event.preventDefault()
   })
   window.once('ready-to-show', () => {
     window?.show()
@@ -251,12 +253,12 @@ function registerUpdaterIpc(distributionRoot: string, managerDirectory: string):
   ipcMain.handle('window:minimize', () => window?.minimize())
   ipcMain.handle('window:toggleMaximize', () => window?.isMaximized() ? window.unmaximize() : window?.maximize())
   ipcMain.handle('window:close', () => {
-    if (updaterProcess && !updaterFinished) return false
+    if ((updaterProcess && !updaterFinished) || updaterRelaunchPending) return false
     window?.close()
     return true
   })
   ipcMain.handle('updater:start', () => {
-    if (updaterProcess) return { success: true, message: '更新已经在执行。' }
+    if (updaterProcess || updaterRelaunchPending) return { success: true, message: '更新已经在执行。' }
     const configured = process.env.LOOPSTRUCTOR_AUTOPLAYER_UPDATER_PATH
     const candidates = [
       configured,
@@ -277,12 +279,29 @@ function registerUpdaterIpc(distributionRoot: string, managerDirectory: string):
     }
     updaterFinished = false
     let latestVersion = ''
-    updaterProcess = spawn(executable, args, {
-      cwd: path.dirname(executable),
-      windowsHide: true,
-      env: { ...process.env },
-    })
-    const lines = createInterface({ input: updaterProcess.stdout })
+    let failureHandled = false
+    const handleFailure = (message: string): void => {
+      if (failureHandled) return
+      failureHandled = true
+      updaterFinished = true
+      updaterProcess = undefined
+      window?.webContents.send('updater:event', { event: 'error', payload: { message } })
+      scheduleManagerRelaunchAfterUpdateFailure(targetRoot)
+    }
+    let child: ChildProcessWithoutNullStreams
+    try {
+      child = spawn(executable, args, {
+        cwd: path.dirname(executable),
+        windowsHide: true,
+        env: { ...process.env },
+      })
+    } catch (error) {
+      const message = `无法启动更新事务：${error instanceof Error ? error.message : String(error)}`
+      handleFailure(message)
+      return { success: false, message }
+    }
+    updaterProcess = child
+    const lines = createInterface({ input: child.stdout })
     lines.on('line', (line) => {
       try {
         const message = JSON.parse(line) as { event?: string; payload?: unknown }
@@ -296,31 +315,30 @@ function registerUpdaterIpc(distributionRoot: string, managerDirectory: string):
         window?.webContents.send('updater:event', { event: 'log', payload: { message: line } })
       }
     })
-    updaterProcess.stderr.on('data', (chunk) => {
+    child.stderr.on('data', (chunk) => {
       window?.webContents.send('updater:event', { event: 'stderr', payload: { message: String(chunk) } })
     })
-    updaterProcess.on('error', (error) => {
-      updaterFinished = true
-      updaterProcess = undefined
-      window?.webContents.send('updater:event', { event: 'error', payload: { message: error.message } })
+    child.on('error', (error) => {
+      handleFailure(`更新事务启动或运行失败：${error.message}`)
     })
-    updaterProcess.on('exit', (code, signal) => {
+    child.on('exit', (code, signal) => {
       updaterFinished = true
       updaterProcess = undefined
       window?.webContents.send('updater:event', { event: 'exit', payload: { code, signal } })
-      if (code === 0) {
-        const targetRoot = readUpdaterArgument(args, '--target')
+      if (code === 0 && !failureHandled) {
         if (targetRoot) {
           handoffCleanupAndRestart(targetRoot, latestVersion || readUpdaterArgument(args, '--current-version') || '0.0.0')
         } else {
           window?.webContents.send('updater:event', { event: 'error', payload: { message: '更新完成，但没有找到安装根目录，已停止自动重启。' } })
         }
+        return
       }
+      handleFailure(`更新事务未成功完成（退出码 ${code ?? '无'}${signal ? `，信号 ${signal}` : ''}），正在尝试恢复 Manager。`)
     })
     return { success: true, message: '更新事务已启动。' }
   })
   ipcMain.handle('updater:close', () => {
-    if (updaterProcess && !updaterFinished) return false
+    if ((updaterProcess && !updaterFinished) || updaterRelaunchPending) return false
     window?.close()
     return true
   })
@@ -330,6 +348,54 @@ function readUpdaterArgument(args: string[], name: string): string | undefined {
   const index = args.findIndex(argument => argument.toLowerCase() === name.toLowerCase())
   const value = index >= 0 ? args[index + 1] : undefined
   return value && !value.startsWith('--') ? value : undefined
+}
+
+function scheduleManagerRelaunchAfterUpdateFailure(targetRoot: string | undefined): void {
+  const development = app.isPackaged
+    ? undefined
+    : { executablePath: process.execPath, appDirectory: path.resolve(__dirname, '..') }
+  const plan = resolveManagerRelaunchExecutable(targetRoot, development)
+  if (!plan) {
+    window?.webContents.send('updater:event', {
+      event: 'log',
+      payload: { message: '更新未完成，且未找到可重新启动的 Manager。请手动重新启动工具。' },
+    })
+    return
+  }
+  updaterRelaunchPending = true
+  setTimeout(() => {
+    try {
+      const relaunch = spawn(plan.executablePath, plan.arguments, {
+        cwd: plan.workingDirectory,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env: { ...process.env },
+      })
+      relaunch.once('error', (error) => {
+        updaterRelaunchPending = false
+        window?.webContents.send('updater:event', {
+          event: 'error',
+          payload: { message: `自动重新启动 Manager 失败：${error.message}` },
+        })
+      })
+      relaunch.once('spawn', () => {
+        relaunch.unref()
+        updaterRelaunchPending = false
+        window?.webContents.send('updater:event', {
+          event: 'log',
+          payload: { message: '更新未完成，已重新启动原版本 Manager。' },
+        })
+        setTimeout(() => app.quit(), 250)
+      })
+    } catch (error) {
+      updaterRelaunchPending = false
+      window?.webContents.send('updater:event', {
+        event: 'error',
+        payload: { message: `自动重新启动 Manager 失败：${String(error)}` },
+      })
+    }
+  }, 1500)
 }
 
 function handoffCleanupAndRestart(targetRoot: string, version: string): void {

@@ -140,7 +140,7 @@ public sealed class ProtocolTests
     public void CheatCommands_ExposeOnlyNamespacedFixedOperations()
     {
         Assert.Equal(47, CheatCommands.All.Count);
-        Assert.Equal(31, CheatCommands.Mutations.Count);
+        Assert.Equal(29, CheatCommands.Mutations.Count);
         Assert.Equal(11, CheatCommands.AutoPlayObservationCommands.Count);
         Assert.All(CheatCommands.All, command => Assert.StartsWith("cheat.", command, StringComparison.Ordinal));
         Assert.DoesNotContain(CheatCommands.All, command => command.Contains("reflect", StringComparison.OrdinalIgnoreCase));
@@ -148,10 +148,10 @@ public sealed class ProtocolTests
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.GrantCatapultPoint));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetVehicleEnchantment));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetMapSkipEnabled));
-        Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetHotkeysEnabled));
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.SetHotkeysEnabled));
         Assert.Contains(CheatCommands.SetHotkeysEnabled, CheatCommands.All);
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetHotkeysEnabled));
-        Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetCatalogPoolMode));
+        Assert.False(CheatCommands.IsMutationCommand(CheatCommands.SetCatalogPoolMode));
         Assert.Contains(CheatCommands.SetCatalogPoolMode, CheatCommands.All);
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetCatalogPoolMode));
         Assert.True(CheatCommands.IsMutationCommand(CheatCommands.SetTimeSpeed));
@@ -214,6 +214,39 @@ public sealed class ProtocolTests
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SetBaseGodMode));
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.GrantAllRelics));
         Assert.False(CheatCommands.IsAutoPlayObservationCommand(CheatCommands.SkipRewardPopup));
+    }
+
+    [Fact]
+    public void CheatCommands_OnlyTaintWhenAGameMutationIsRequested()
+    {
+        Assert.False(CheatCommands.IsTaintableMutation(
+            CheatCommands.SetHotkeysEnabled,
+            new JObject { ["enabled"] = true },
+            timeSpeedOverrideActive: false));
+        Assert.False(CheatCommands.IsTaintableMutation(
+            CheatCommands.SetCatalogPoolMode,
+            new JObject { ["mode"] = CheatCatalogPoolModes.Configured },
+            timeSpeedOverrideActive: true));
+        Assert.True(CheatCommands.IsTaintableMutation(
+            CheatCommands.SetTimeSpeed,
+            new JObject { ["speed"] = 2 },
+            timeSpeedOverrideActive: false));
+        Assert.False(CheatCommands.IsTaintableMutation(
+            CheatCommands.SetTimeSpeed,
+            new JObject { ["followGame"] = true },
+            timeSpeedOverrideActive: false));
+        Assert.True(CheatCommands.IsTaintableMutation(
+            CheatCommands.SetTimeSpeed,
+            new JObject { ["followGame"] = true },
+            timeSpeedOverrideActive: true));
+        Assert.True(CheatCommands.IsTaintableMutation(
+            CheatCommands.SetBaseGodMode,
+            new JObject { ["enabled"] = true },
+            timeSpeedOverrideActive: false));
+        Assert.False(CheatCommands.IsTaintableMutation(
+            CheatCommands.QueryState,
+            null,
+            timeSpeedOverrideActive: false));
     }
 
     [Fact]

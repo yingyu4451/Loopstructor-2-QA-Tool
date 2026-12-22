@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using Loopstructor.AutoPlayer.Core;
 using Loopstructor.AutoPlayer.Manager.Models;
 using Loopstructor.AutoPlayer.Manager.Services;
@@ -57,10 +59,9 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private bool _pollConnectedLastTime;
     private DateTime _nextAutomaticCheatEnableUtc;
     private string _lastAutomaticCheatEnableError = string.Empty;
-    private bool _cheatHotkeysApplied;
-    private bool _cheatHotkeysDesired;
+    private readonly CheatSettingApplyTracker _hotkeyApply = new();
     private string _lastHotkeyApplyError = string.Empty;
-    private string _catalogPoolModeApplied = string.Empty;
+    private readonly CheatSettingApplyTracker _catalogPoolApply = new();
     private string _lastCatalogPoolApplyError = string.Empty;
     private readonly HashSet<string> _persistentCheatsApplied = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _persistentCheatErrors = new(StringComparer.Ordinal);
@@ -73,15 +74,27 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private bool _gameSpeedAppliedOverride;
     private float _gameSpeedAppliedValue;
     private DateTime _nextGameSpeedApplyUtc;
+    private bool? _observedTimeSpeedOverrideActive;
+    private float? _observedTimeSpeed;
+    private string _observedScene = string.Empty;
+    private int _observedSceneHandle;
+    private bool? _lastObservedCheatModeEnabled;
+    private readonly PollSnapshotGate _pollSnapshotGate = new();
+    private long _logSequence;
     private string _connectionLabel = "等待游戏连接";
     private string _connectionReason = string.Empty;
     private Task? _pollTask;
 
     public DesktopHostEngine(Func<string, object?, Task> emit, CancellationToken lifetime)
+        : this(emit, lifetime, ResolveDataRoot())
+    {
+    }
+
+    internal DesktopHostEngine(Func<string, object?, Task> emit, CancellationToken lifetime, string dataRoot)
     {
         _emit = emit;
         _lifetime = lifetime;
-        string dataRoot = ResolveDataRoot();
+        dataRoot = Path.GetFullPath(dataRoot);
         _settingsStore = new ManagerSettingsStore(Path.Combine(dataRoot, "manager", "settings.json"));
         _installedSessions = new InstalledControlSessionStore(dataRoot);
         _pollLifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
@@ -199,17 +212,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _settings = incoming;
         _settingsStore.Save(_settings);
         await ObserveSaveBackupsAsync(null);
-        _cheatHotkeysApplied = false;
-        _catalogPoolModeApplied = string.Empty;
-        _persistentCheatsApplied.Clear();
-        _rewardChestBypassAppliedState = null;
-        _enemyHitFlashAppliedSeconds = null;
-        _nextEnemyHitFlashApplyUtc = default;
-        _gameSpeedApplied = false;
-        _nextGameSpeedApplyUtc = default;
-        _nextRewardChestBypassApplyUtc = default;
-        _persistentCheatErrors.Clear();
-        _nextPersistentCheatApplyUtc = default;
+        ResetCheatApplicationMarkers();
         await ApplyGameHotkeysAsync();
         await ApplyCatalogPoolModeAsync();
         await ApplyPersistentCheatsAsync();
@@ -420,12 +423,14 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (!call.TransportSuccess)
         {
             InvalidateTrust();
-            if (editor) _status = null;
+            _connectionLabel = "等待插件响应";
+            _connectionReason = call.Error;
             bool unknown = call.RequestMayHaveExecuted && CheatCommands.IsMutationCommand(command);
             string error = unknown
                 ? "命令可能已经执行，但结果尚未确认；为避免重复写入，请重新连接后先读取状态。"
                 : call.Error;
             AddLog("error", error);
+            await EmitSnapshotAsync();
             throw new InvalidOperationException(error);
         }
 
@@ -441,6 +446,10 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             response.Status = _status;
         }
         if (response.Status != null) _status = response.Status;
+        ObserveStatusTransitions(_status);
+        ObserveCheatData(response.Data);
+        if (response.Success && string.Equals(command, CheatCommands.SetEnabled, StringComparison.Ordinal))
+            ResetCheatApplicationMarkers();
         if (response.Data != null) InlineVerifiedCatalogIcons(response.Data);
         if (!response.Success || !string.Equals(command, CheatCommands.QueryState, StringComparison.Ordinal))
             AddLog(response.Success ? "cheat" : "error", response.Message);
@@ -506,6 +515,9 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (!call.TransportSuccess)
         {
             InvalidateTrust();
+            _connectionLabel = "等待插件响应";
+            _connectionReason = call.Error;
+            await EmitSnapshotAsync();
             throw new InvalidOperationException(call.Error);
         }
         ControlResponse response = call.Response
@@ -513,6 +525,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (!response.Success || response.Data == null)
             throw new InvalidOperationException(response.Message ?? "当前无法读取自动游玩配置。");
         if (response.Status != null) _status = response.Status;
+        ObserveStatusTransitions(_status);
         return response;
     }
 
@@ -603,8 +616,16 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             "stop" => await _pipeClient.StopAsync(_session, _lifetime),
             _ => throw new InvalidOperationException("不支持的自动游玩命令。")
         };
-        if (!call.TransportSuccess) throw new InvalidOperationException(call.Error);
+        if (!call.TransportSuccess)
+        {
+            InvalidateTrust();
+            _connectionLabel = "等待插件响应";
+            _connectionReason = call.Error;
+            await EmitSnapshotAsync();
+            throw new InvalidOperationException(call.Error);
+        }
         if (call.Response?.Status != null) _status = call.Response.Status;
+        ObserveStatusTransitions(_status);
         AddLog(call.Response?.Success == true ? "success" : "error", call.Response?.Message ?? "自动游玩命令没有返回结果。");
         await EmitSnapshotAsync();
         return Serialize(call.Response ?? new ControlResponse { Success = false, Message = "插件没有返回响应。" });
@@ -886,6 +907,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private JToken ClearLogs()
     {
         _logs.Clear();
+        _logSequence++;
         _ = EmitSnapshotAsync();
         return Serialize(new { success = true });
     }
@@ -920,8 +942,10 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             AddLog("warn", "原来选择的游戏目录已不存在，请重新选择游戏目录。");
             _game = null;
             _pluginStatus = null;
+            ResetSession();
             _connectionLabel = "等待选择游戏";
             _connectionReason = "原游戏目录已被移动或删除。";
+            await EmitPollSnapshotIfChangedAsync();
             return;
         }
 
@@ -934,20 +958,37 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
                 await ApplyGameHotkeysAsync();
                 await ApplyCatalogPoolModeAsync();
                 await ApplyPersistentCheatsAsync();
-                await EmitSnapshotAsync();
             }
-
+            await EmitPollSnapshotIfChangedAsync();
             return;
         }
 
         if (_game == null || _pluginStatus?.State != PluginState.Enabled)
         {
-            _connectionLabel = _game == null ? "等待选择游戏" : "插件未启用";
+            if (_game == null)
+            {
+                _connectionLabel = "等待选择游戏";
+            }
+            else
+            {
+                _connectionLabel = "插件未启用";
+                _connectionReason = string.Empty;
+            }
+            if (_trusted || _hello != null || _status != null)
+            {
+                InvalidateTrust();
+                if (_session != null) _session.ProcessId = null;
+            }
+            await EmitPollSnapshotIfChangedAsync();
             return;
         }
 
         PrepareInstalledSession(selectProfile: false, replaceExisting: false);
-        if (_session == null) return;
+        if (_session == null)
+        {
+            await EmitPollSnapshotIfChangedAsync();
+            return;
+        }
         IReadOnlyList<int> processes = FindRunningGameProcesses(_game.ExecutablePath);
         if (processes.Count != 1)
         {
@@ -963,6 +1004,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             }
             InvalidateTrust();
             _session.ProcessId = null;
+            await EmitPollSnapshotIfChangedAsync();
             return;
         }
 
@@ -980,6 +1022,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         }
 
         await PollPipeSessionAsync();
+        await EmitPollSnapshotIfChangedAsync();
     }
 
     private async Task PollEditorAsync()
@@ -990,9 +1033,14 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
                 out TrustedEditorBridgeInstance instance,
                 out _))
         {
-            _editorMissingSinceUtc ??= DateTime.UtcNow;
+            // 编译/域重载期间 Editor Bridge 会短暂停止心跳；同一 PID 重载后会以 editor-<pid> 重新登记。
+            // 这里保留选中的实例等待自动重连，只有用户显式断开、改选目标或切换工程时才清空。
+            if (_editorMissingSinceUtc == null)
+            {
+                _editorMissingSinceUtc = DateTime.UtcNow;
+                AddLog("warn", "Unity Editor Bridge 暂时不可用（可能正在编译或域重载），正在等待其恢复后自动重连。", emit: false);
+            }
             InvalidateTrust();
-            _status = null;
             _editorConnection = new EditorBridgeConnectionResult
             {
                 InstanceId = _selectedEditorInstanceId,
@@ -1000,13 +1048,6 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             };
             _connectionLabel = "等待 Unity Editor Bridge";
             _connectionReason = _editorConnection.Message;
-            if (DateTime.UtcNow - _editorMissingSinceUtc > TimeSpan.FromSeconds(10))
-            {
-                ClearEditorTarget();
-                ResetSession();
-                _connectionLabel = "Unity Editor 连接已断开";
-            }
-            await EmitSnapshotAsync();
             return;
         }
 
@@ -1016,10 +1057,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (!connection.Success)
         {
             InvalidateTrust();
-            _status = null;
             _connectionLabel = "Unity Editor Bridge 无响应";
             _connectionReason = connection.Message;
-            await EmitSnapshotAsync();
             return;
         }
 
@@ -1031,14 +1070,13 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         {
             _status = null;
             ResetCheatApplicationMarkers();
+            ResetCheatObservation();
         }
         if (!connection.RuntimeReady)
         {
             InvalidateTrust();
-            _status = null;
             _connectionLabel = "Editor 已连接 · 未进入 Play Mode";
             _connectionReason = connection.Message;
-            await EmitSnapshotAsync();
             return;
         }
 
@@ -1050,17 +1088,15 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         catch (InvalidOperationException exception)
         {
             InvalidateTrust();
-            _status = null;
             _connectionLabel = "Unity Editor 安全验证未通过";
             _connectionReason = exception.Message;
-            await EmitSnapshotAsync();
             return;
         }
         if (sessionChanged || !wasTrusted)
             AddLog("safe", "Editor Bridge、Unity 进程和 Assembly-CSharp 指纹已经交叉验证。", emit: false);
         // 每次轮询都把 Play Mode 里正在写的存档根与章-关写回状态：自动备份服务只认这三项。
         if (_status != null) connection.ApplyRunStatus(_status);
-        await EmitSnapshotAsync();
+        ObserveStatusTransitions(_status);
     }
 
     private async Task PollPipeSessionAsync()
@@ -1077,7 +1113,6 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             _connectionReason = call.Error;
             if (wasTrusted || _pollConnectedLastTime) AddLog("warn", "插件连接已中断，正在自动重新握手。");
             _pollConnectedLastTime = false;
-            await EmitSnapshotAsync();
             return;
         }
 
@@ -1087,7 +1122,6 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             InvalidateTrust();
             _connectionLabel = "插件拒绝连接";
             _connectionReason = response.Message;
-            await EmitSnapshotAsync();
             return;
         }
 
@@ -1097,7 +1131,6 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             {
                 _connectionLabel = "安全验证未通过";
                 _connectionReason = error;
-                await EmitSnapshotAsync();
                 return;
             }
 
@@ -1111,21 +1144,22 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             _pollConnectedLastTime = true;
         }
         if (response.Status != null) _status = response.Status;
+        ObserveStatusTransitions(_status);
         await ObserveSaveBackupsAsync(_status);
         await EnsureDefaultCheatEnabledAsync();
         await ApplyGameHotkeysAsync();
         await ApplyCatalogPoolModeAsync();
         await ApplyPersistentCheatsAsync();
-        await EmitSnapshotAsync();
     }
 
     private async Task EnsureDefaultCheatEnabledAsync()
     {
         if (IsEditorCheatChannel) return;
         if (!_trusted || _session == null || DateTime.UtcNow < _nextAutomaticCheatEnableUtc) return;
-        bool available = _status?.CheatAvailable == true || _hello?.CheatAvailable == true;
-        bool authorized = _status?.CheatSessionAuthorized == true || _hello?.CheatSessionAuthorized == true;
-        bool enabled = _status?.CheatModeEnabled == true || _hello?.CheatModeEnabled == true;
+        // 心跳超时或手动关闭后插件会自行关闭作弊；不能再被已经过期的 hello 标志挡住自动重开。
+        bool available = _status != null ? _status.CheatAvailable : _hello?.CheatAvailable == true;
+        bool authorized = _status != null ? _status.CheatSessionAuthorized : _hello?.CheatSessionAuthorized == true;
+        bool enabled = _status != null ? _status.CheatModeEnabled : _hello?.CheatModeEnabled == true;
         if (!available || !authorized || enabled) return;
 
         _nextAutomaticCheatEnableUtc = DateTime.UtcNow.AddSeconds(5);
@@ -1144,10 +1178,13 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
         ControlResponse response = call.Response!;
         if (response.Status != null) _status = response.Status;
+        ObserveStatusTransitions(_status);
         if (response.Success)
         {
             if (_hello != null) _hello.CheatModeEnabled = true;
             _lastAutomaticCheatEnableError = string.Empty;
+            _lastObservedCheatModeEnabled = true;
+            ResetCheatApplicationMarkers();
             AddLog("cheat", "作弊功能已按默认设置自动开启。", emit: false);
             return;
         }
@@ -1164,28 +1201,25 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _pluginStatus = _game == null ? null : _installer.GetStatus(_game.GameRoot);
     }
 
-    /// <summary>
-    /// Mirrors the persisted "game hotkeys" preference into the plugin. The command is only
-    /// meaningful once cheat mode is enabled, and older plugins reject it explicitly, so a
-    /// rejection is logged once and retried after the next settings save or reconnect.
-    /// </summary>
+    /// <summary>把持久化的游戏内快捷键设置镜像到插件或 Editor；失败清标记并每 5 秒重试。</summary>
     private async Task ApplyGameHotkeysAsync()
     {
         if (!TryResolveCheatTarget() || !CheatModeIsEnabled)
         {
-            _cheatHotkeysApplied = false;
+            _hotkeyApply.Clear();
             return;
         }
 
-        bool desired = _settings.GameHotkeysEnabled;
-        if (_cheatHotkeysApplied && _cheatHotkeysDesired == desired) return;
+        bool desiredEnabled = _settings.GameHotkeysEnabled;
+        string desired = desiredEnabled ? "enabled" : "disabled";
+        if (!_hotkeyApply.NeedsApply(desired, DateTime.UtcNow)) return;
 
         (bool TransportSuccess, ControlResponse? Response, string Error) delivery = await SendCheatToTargetAsync(
             CheatCommands.SetHotkeysEnabled,
-            new JObject { ["enabled"] = desired });
+            new JObject { ["enabled"] = desiredEnabled });
         if (!delivery.TransportSuccess)
         {
-            _cheatHotkeysApplied = false;
+            _hotkeyApply.RecordFailure(DateTime.UtcNow);
             _connectionLabel = "等待插件响应";
             _connectionReason = delivery.Error;
             return;
@@ -1193,50 +1227,46 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
         ControlResponse response = delivery.Response!;
         if (response.Status != null) _status = response.Status;
-        _cheatHotkeysDesired = desired;
-        _cheatHotkeysApplied = true;
-        if (response.Success)
+        if (!response.Success)
         {
-            _lastHotkeyApplyError = string.Empty;
-            AddLog(
-                "cheat",
-                desired
-                    ? "游戏内快捷键已启用：F 清除场上敌人，F1 结束当前波次。"
-                    : "游戏内快捷键已停用。",
-                emit: false);
+            _hotkeyApply.RecordFailure(DateTime.UtcNow);
+            if (!string.Equals(_lastHotkeyApplyError, response.Message, StringComparison.Ordinal))
+            {
+                _lastHotkeyApplyError = response.Message;
+                AddLog("warn", "游戏内快捷键设置未生效：" + response.Message, emit: false);
+            }
             return;
         }
 
-        if (!string.Equals(_lastHotkeyApplyError, response.Message, StringComparison.Ordinal))
-        {
-            _lastHotkeyApplyError = response.Message;
-            AddLog("warn", "游戏内快捷键设置未生效：" + response.Message, emit: false);
-        }
+        _hotkeyApply.RecordSuccess(desired);
+        _lastHotkeyApplyError = string.Empty;
+        AddLog(
+            "cheat",
+            desiredEnabled
+                ? "游戏内快捷键已启用：F 清除场上敌人，F1 结束当前波次。"
+                : "游戏内快捷键已停用。",
+            emit: false);
     }
 
-    /// <summary>
-    /// Mirrors the persisted catalogue pool mode into the plugin. The plugin resets the mode
-    /// when cheat mode turns off, so the applied marker is cleared whenever the session is not
-    /// cheat-enabled and the command is repeated on the next poll.
-    /// </summary>
+    /// <summary>把持久化的获取池模式镜像到插件或 Editor；失败清标记并每 5 秒重试。</summary>
     private async Task ApplyCatalogPoolModeAsync()
     {
         if (!TryResolveCheatTarget() || !CheatModeIsEnabled)
         {
-            _catalogPoolModeApplied = string.Empty;
+            _catalogPoolApply.Clear();
             return;
         }
 
         string desired = CheatCatalogPoolModes.Normalize(_settings.CatalogPoolMode);
         _settings.CatalogPoolMode = desired;
-        if (string.Equals(_catalogPoolModeApplied, desired, StringComparison.Ordinal)) return;
+        if (!_catalogPoolApply.NeedsApply(desired, DateTime.UtcNow)) return;
 
         (bool TransportSuccess, ControlResponse? Response, string Error) delivery = await SendCheatToTargetAsync(
             CheatCommands.SetCatalogPoolMode,
             new JObject { ["mode"] = desired });
         if (!delivery.TransportSuccess)
         {
-            _catalogPoolModeApplied = string.Empty;
+            _catalogPoolApply.RecordFailure(DateTime.UtcNow);
             _connectionLabel = "等待插件响应";
             _connectionReason = delivery.Error;
             return;
@@ -1244,30 +1274,30 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
         ControlResponse response = delivery.Response!;
         if (response.Status != null) _status = response.Status;
-        _catalogPoolModeApplied = desired;
-        if (response.Success)
+        if (!response.Success)
         {
-            _lastCatalogPoolApplyError = string.Empty;
-            AddLog(
-                "cheat",
-                string.Equals(desired, CheatCatalogPoolModes.Configured, StringComparison.Ordinal)
-                    ? "作弊目录已切换为游戏配置池。"
-                    : "作弊目录已切换为全部池。",
-                emit: false);
+            _catalogPoolApply.RecordFailure(DateTime.UtcNow);
+            if (!string.Equals(_lastCatalogPoolApplyError, response.Message, StringComparison.Ordinal))
+            {
+                _lastCatalogPoolApplyError = response.Message;
+                AddLog("warn", "获取池设置未生效：" + response.Message, emit: false);
+            }
             return;
         }
 
-        if (!string.Equals(_lastCatalogPoolApplyError, response.Message, StringComparison.Ordinal))
-        {
-            _lastCatalogPoolApplyError = response.Message;
-            AddLog("warn", "获取池设置未生效：" + response.Message, emit: false);
-        }
+        _catalogPoolApply.RecordSuccess(desired);
+        _lastCatalogPoolApplyError = string.Empty;
+        AddLog(
+            "cheat",
+            string.Equals(desired, CheatCatalogPoolModes.Configured, StringComparison.Ordinal)
+                ? "作弊目录已切换为游戏配置池。"
+                : "作弊目录已切换为全部池。",
+            emit: false);
     }
 
     /// <summary>
-    /// Re-applies the persisted 常驻作弊项 once cheat mode is enabled. Some of them only take
-    /// effect inside a run, so failed attempts are retried with a short throttle and each
-    /// distinct failure is logged once.
+    /// 每轮按实时状态对账常驻作弊项：目标开启但运行状态未生效就重发，已生效才记为已应用。
+    /// 部分项只有进入对局才生效，失败后按节流重试，同一错误只记录一次。
     /// </summary>
     private async Task ApplyPersistentCheatsAsync()
     {
@@ -1278,62 +1308,52 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             _enemyHitFlashAppliedSeconds = null;
             _nextEnemyHitFlashApplyUtc = default;
             _gameSpeedApplied = false;
+            _observedTimeSpeedOverrideActive = null;
+            _observedTimeSpeed = null;
             _nextGameSpeedApplyUtc = default;
             _nextRewardChestBypassApplyUtc = default;
+            _nextPersistentCheatApplyUtc = default;
             return;
         }
 
         await ApplyRewardChestBypassAsync();
         await ApplyEnemyHitFlashAsync();
         await ApplyGameSpeedAsync();
-
-        if (DateTime.UtcNow < _nextPersistentCheatApplyUtc) return;
+        if (!TryResolveCheatTarget()) return;
 
         IReadOnlyList<string> desired = _settings.NormalizePersistentCheats();
-        List<string> pending = desired.Where(option => !_persistentCheatsApplied.Contains(option)).ToList();
-        if (pending.Count == 0) return;
-
-        _nextPersistentCheatApplyUtc = DateTime.UtcNow.AddSeconds(10);
-        foreach (string option in pending)
+        List<(string Option, string Command, string Label, JObject Arguments)> pending = new();
+        foreach (string option in desired)
         {
-            string command;
-            string label;
-            JObject arguments;
-            bool? current;
-            switch (option)
-            {
-                case "baseGodMode":
-                    command = CheatCommands.SetBaseGodMode;
-                    label = "基地无敌";
-                    arguments = new JObject { ["enabled"] = true };
-                    current = _status?.BaseGodModeEnabled;
-                    break;
-                case "mapSkipEnabled":
-                    command = CheatCommands.SetMapSkipEnabled;
-                    label = "地图自由跳转";
-                    arguments = new JObject { ["enabled"] = true };
-                    current = _status?.MapSkipEnabled;
-                    break;
-                case "enemyIdsVisible":
-                    command = CheatCommands.SetEnemyIdOverlay;
-                    label = "显示敌人 ID";
-                    arguments = new JObject { ["visible"] = true };
-                    current = _status?.EnemyIdsVisible;
-                    break;
-                default:
-                    command = CheatCommands.SetEnemyBuffOverlay;
-                    label = "显示 Buff";
-                    arguments = new JObject { ["visible"] = true };
-                    current = _status?.EnemyBuffsVisible;
-                    break;
-            }
-
-            if (current == true)
+            if (IsPersistentCheatApplied(_status, option))
             {
                 _persistentCheatsApplied.Add(option);
+                _persistentCheatErrors.Remove(option);
                 continue;
             }
 
+            switch (option)
+            {
+                case "baseGodMode":
+                    pending.Add((option, CheatCommands.SetBaseGodMode, "基地无敌", new JObject { ["enabled"] = true }));
+                    break;
+                case "mapSkipEnabled":
+                    pending.Add((option, CheatCommands.SetMapSkipEnabled, "地图自由跳转", new JObject { ["enabled"] = true }));
+                    break;
+                case "enemyIdsVisible":
+                    pending.Add((option, CheatCommands.SetEnemyIdOverlay, "显示敌人 ID", new JObject { ["visible"] = true }));
+                    break;
+                default:
+                    pending.Add((option, CheatCommands.SetEnemyBuffOverlay, "显示 Buff", new JObject { ["visible"] = true }));
+                    break;
+            }
+        }
+
+        if (pending.Count == 0 || DateTime.UtcNow < _nextPersistentCheatApplyUtc) return;
+
+        _nextPersistentCheatApplyUtc = DateTime.UtcNow.AddSeconds(10);
+        foreach ((string option, string command, string label, JObject arguments) in pending)
+        {
             (bool TransportSuccess, ControlResponse? Response, string Error) delivery =
                 await SendCheatToTargetAsync(command, arguments);
             if (!delivery.TransportSuccess)
@@ -1348,6 +1368,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             if (response.Status != null) _status = response.Status;
             if (!response.Success)
             {
+                _persistentCheatsApplied.Remove(option);
                 if (!_persistentCheatErrors.TryGetValue(option, out string? previous)
                     || !string.Equals(previous, response.Message, StringComparison.Ordinal))
                 {
@@ -1359,6 +1380,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             }
 
             _persistentCheatErrors.Remove(option);
+            MarkPersistentCheatApplied(_status, option);
             _persistentCheatsApplied.Add(option);
             AddLog("cheat", "常驻作弊项已恢复：" + label + "。", emit: false);
         }
@@ -1367,6 +1389,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     /// <summary>持久开关：连接游戏后把战斗页的“不领奖励也能选关”下发到插件或 Editor。</summary>
     private async Task ApplyRewardChestBypassAsync()
     {
+        if (!TryResolveCheatTarget()) return;
         if (_status?.RunState is AutoPlayerRunState.Running or AutoPlayerRunState.Paused) return;
 
         bool desired = _settings.RewardChestBypassEnabled;
@@ -1415,6 +1438,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     /// <summary>持久设置：把怪物受击闪白时长下发到插件或 Editor；只影响表现，不标记作弊。</summary>
     private async Task ApplyEnemyHitFlashAsync()
     {
+        if (!TryResolveCheatTarget()) return;
         float desired = _settings.EnemyHitFlashSeconds;
         if (_status != null)
         {
@@ -1462,14 +1486,15 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     /// <summary>持久设置：把工具接管的时间倍率下发到插件或 Editor；关闭时把速度交还给游戏。</summary>
     private async Task ApplyGameSpeedAsync()
     {
+        if (!TryResolveCheatTarget()) return;
         bool desiredOverride = _settings.GameSpeedOverrideEnabled;
         float desiredValue = Math.Clamp(_settings.GameSpeedValue, 0.05f, 20f);
-        if (_gameSpeedApplied
-            && _gameSpeedAppliedOverride == desiredOverride
-            && (!desiredOverride || Math.Abs(_gameSpeedAppliedValue - desiredValue) <= 0.0001f))
-        {
-            return;
-        }
+        bool applied = _observedTimeSpeedOverrideActive.HasValue
+            ? IsGameSpeedSatisfied(desiredOverride, desiredValue, _observedTimeSpeedOverrideActive, _observedTimeSpeed)
+            : _gameSpeedApplied
+              && _gameSpeedAppliedOverride == desiredOverride
+              && (!desiredOverride || Math.Abs(_gameSpeedAppliedValue - desiredValue) <= 0.0001f);
+        if (applied) return;
 
         if (DateTime.UtcNow < _nextGameSpeedApplyUtc) return;
 
@@ -1491,6 +1516,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (response.Status != null) _status = response.Status;
         if (!response.Success)
         {
+            _gameSpeedApplied = false;
             _nextGameSpeedApplyUtc = DateTime.UtcNow.AddSeconds(10);
             AddLog("warn", "游戏速度暂未生效：" + response.Message, emit: false);
             return;
@@ -1499,6 +1525,10 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _gameSpeedApplied = true;
         _gameSpeedAppliedOverride = desiredOverride;
         _gameSpeedAppliedValue = desiredValue;
+        ObserveCheatData(response.Data);
+        bool confirmed = !_observedTimeSpeedOverrideActive.HasValue
+                         || IsGameSpeedSatisfied(desiredOverride, desiredValue, _observedTimeSpeedOverrideActive, _observedTimeSpeed);
+        _nextGameSpeedApplyUtc = confirmed ? default : DateTime.UtcNow.AddSeconds(5);
         AddLog(
             "cheat",
             desiredOverride ? $"游戏速度已设为 {desiredValue:0.###} 倍。" : "游戏速度已交还给游戏。",
@@ -1518,7 +1548,9 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private bool CheatModeIsEnabled =>
         IsEditorCheatChannel
             ? _status?.CheatModeEnabled != false
-            : _status?.CheatModeEnabled == true || _hello?.CheatModeEnabled == true;
+            : _status != null
+                ? _status.CheatModeEnabled
+                : _hello?.CheatModeEnabled == true;
 
     /// <summary>把一条作弊命令下发到当前通道（Player 插件或 Unity Editor Bridge）。</summary>
     private async Task<(bool TransportSuccess, ControlResponse? Response, string Error)> SendCheatToTargetAsync(
@@ -1544,26 +1576,139 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
         if (!_trusted || _session == null) return (false, null, "尚未与当前游戏建立安全连接。");
         PipeCallResult call = await _pipeClient.SendCheatAsync(_session, command, arguments, _lifetime);
+        if (call.TransportSuccess) ObserveCheatData(call.Response?.Data);
         return (call.TransportSuccess, call.Response, call.Error);
     }
 
-    /// <summary>通道或会话变化后清空已下发的作弊设置标记，等待重新下发。</summary>
+    /// <summary>通道、会话或场景变化后清空已下发的作弊设置标记，等待重新下发。</summary>
     private void ResetCheatApplicationMarkers()
     {
-        _cheatHotkeysApplied = false;
-        _cheatHotkeysDesired = false;
+        _hotkeyApply.Clear();
         _lastHotkeyApplyError = string.Empty;
-        _catalogPoolModeApplied = string.Empty;
+        _catalogPoolApply.Clear();
         _lastCatalogPoolApplyError = string.Empty;
         _persistentCheatsApplied.Clear();
         _rewardChestBypassAppliedState = null;
         _enemyHitFlashAppliedSeconds = null;
         _nextEnemyHitFlashApplyUtc = default;
         _gameSpeedApplied = false;
+        _observedTimeSpeedOverrideActive = null;
+        _observedTimeSpeed = null;
         _nextGameSpeedApplyUtc = default;
         _nextRewardChestBypassApplyUtc = default;
         _persistentCheatErrors.Clear();
         _nextPersistentCheatApplyUtc = default;
+    }
+
+    /// <summary>场景名或作弊开关从开启变为关闭时，需要重新下发全部作弊设置。</summary>
+    internal static bool HasCheatResetSignal(
+        bool cheatModeWasEnabled,
+        bool cheatModeEnabled,
+        string observedScene,
+        string currentScene,
+        int observedSceneHandle = 0,
+        int sceneHandle = 0)
+    {
+        if (cheatModeWasEnabled && !cheatModeEnabled) return true;
+        if (observedSceneHandle != 0 && sceneHandle != 0 && observedSceneHandle != sceneHandle)
+            return true;
+        return !string.IsNullOrEmpty(observedScene)
+            && !string.IsNullOrEmpty(currentScene)
+            && !string.Equals(observedScene, currentScene, StringComparison.Ordinal);
+    }
+
+    /// <summary>观察运行状态里的场景与作弊开关，只在真正发生变化时清一次标记。</summary>
+    private void ObserveStatusTransitions(AutoPlayerStatus? status)
+    {
+        if (status == null) return;
+        string scene = status.Scene ?? string.Empty;
+        if (HasCheatResetSignal(
+                _lastObservedCheatModeEnabled == true,
+                status.CheatModeEnabled,
+                _observedScene,
+                scene,
+                _observedSceneHandle,
+                status.SceneHandle))
+        {
+            ResetCheatApplicationMarkers();
+            ResetTransientCheatStatus(status);
+        }
+        if (!string.IsNullOrEmpty(scene)) _observedScene = scene;
+        if (status.SceneHandle != 0) _observedSceneHandle = status.SceneHandle;
+        _lastObservedCheatModeEnabled = status.CheatModeEnabled;
+    }
+
+    /// <summary>插件或 Editor 在场景切换、关闭作弊时会还原这些瞬态项，Host 侧缓存同步失效。</summary>
+    private static void ResetTransientCheatStatus(AutoPlayerStatus status)
+    {
+        status.BaseGodModeEnabled = false;
+        status.MapSkipEnabled = false;
+        status.EnemyIdsVisible = false;
+        status.EnemyBuffsVisible = false;
+        status.RewardChestBypassEnabled = false;
+        status.EnemyHitFlashSeconds = 0.5f;
+    }
+
+    /// <summary>记录插件或 Editor 命令返回里的时间倍率实时值。</summary>
+    private void ObserveCheatData(JObject? data)
+    {
+        if (data == null) return;
+        bool? overrideActive = data.Value<bool?>("timeSpeedOverride") ?? data.Value<bool?>("overrideActive");
+        if (overrideActive.HasValue) _observedTimeSpeedOverrideActive = overrideActive;
+        if (data["timeSpeed"] != null) _observedTimeSpeed = data.Value<float?>("timeSpeed");
+    }
+
+    /// <summary>清空场景与作弊开关的观察基线，新会话的首帧不应被误判为场景切换。</summary>
+    private void ResetCheatObservation()
+    {
+        _observedScene = string.Empty;
+        _observedSceneHandle = 0;
+        _lastObservedCheatModeEnabled = null;
+    }
+
+    /// <summary>目标覆盖需倍率一致，未覆盖需确认 override=false 才视为已应用。</summary>
+    internal static bool IsGameSpeedSatisfied(
+        bool overrideEnabled,
+        float value,
+        bool? observedOverride,
+        float? observedSpeed)
+    {
+        if (!observedOverride.HasValue) return false;
+        if (!overrideEnabled) return observedOverride.Value == false;
+        return observedOverride.Value
+            && observedSpeed.HasValue
+            && Math.Abs(observedSpeed.Value - value) <= 0.0001f;
+    }
+
+    /// <summary>常驻作弊项以实时运行状态为准，而不是只信 Host 的已应用集合。</summary>
+    internal static bool IsPersistentCheatApplied(AutoPlayerStatus? status, string option) => option switch
+    {
+        "baseGodMode" => status?.BaseGodModeEnabled == true,
+        "mapSkipEnabled" => status?.MapSkipEnabled == true,
+        "enemyIdsVisible" => status?.EnemyIdsVisible == true,
+        "enemyBuffsVisible" => status?.EnemyBuffsVisible == true,
+        _ => false
+    };
+
+    /// <summary>Editor 的命令回包不带完整状态；下发成功后按目标值更新 Host 侧缓存，后续以 Editor 回包/场景重置为准。</summary>
+    private static void MarkPersistentCheatApplied(AutoPlayerStatus? status, string option)
+    {
+        if (status == null) return;
+        switch (option)
+        {
+            case "baseGodMode":
+                status.BaseGodModeEnabled = true;
+                break;
+            case "mapSkipEnabled":
+                status.MapSkipEnabled = true;
+                break;
+            case "enemyIdsVisible":
+                status.EnemyIdsVisible = true;
+                break;
+            case "enemyBuffsVisible":
+                status.EnemyBuffsVisible = true;
+                break;
+        }
     }
 
     private void PrepareInstalledSession(bool selectProfile, bool replaceExisting = true)
@@ -1586,18 +1731,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _pollConnectedLastTime = false;
         _nextAutomaticCheatEnableUtc = default;
         _lastAutomaticCheatEnableError = string.Empty;
-        _cheatHotkeysApplied = false;
-        _cheatHotkeysDesired = false;
-        _lastHotkeyApplyError = string.Empty;
-        _catalogPoolModeApplied = string.Empty;
-        _lastCatalogPoolApplyError = string.Empty;
-        _persistentCheatsApplied.Clear();
-        _rewardChestBypassAppliedState = null;
-        _enemyHitFlashAppliedSeconds = null;
-        _nextEnemyHitFlashApplyUtc = default;
-        _nextRewardChestBypassApplyUtc = default;
-        _persistentCheatErrors.Clear();
-        _nextPersistentCheatApplyUtc = default;
+        ResetCheatApplicationMarkers();
+        ResetCheatObservation();
         _logTail.Reset(session.LogPath, startAtEnd: !includeExistingLog);
         _gameErrorTail.Reset(GameErrorLogPath(session), startAtEnd: !includeExistingLog);
     }
@@ -1665,13 +1800,19 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
     private void ApplyEditorState(JObject data)
     {
+        ObserveCheatData(data);
         if (_status == null) return;
-        if (data.Value<bool?>("enabled") is bool enabled) _status.CheatModeEnabled = enabled;
+        // 只有完整状态回包（带 available）里的 enabled 才表示作弊模式开关；
+        // 奖励箱旁路等命令也会返回 enabled，不能误判成作弊模式被关闭。
+        if (data["available"] != null && data.Value<bool?>("enabled") is bool enabled)
+            _status.CheatModeEnabled = enabled;
         if (data.Value<bool?>("enemyIdsVisible") is bool enemyIds) _status.EnemyIdsVisible = enemyIds;
         if (data.Value<bool?>("enemyBuffsVisible") is bool enemyBuffs) _status.EnemyBuffsVisible = enemyBuffs;
         if (data.Value<float?>("enemyHitFlashSeconds") is float enemyHitFlash)
             _status.EnemyHitFlashSeconds = enemyHitFlash;
         if (data.Value<bool?>("baseGodMode") is bool baseGodMode) _status.BaseGodModeEnabled = baseGodMode;
+        else if (data["actual"] != null && data.Value<bool?>("requested") is bool requestedBaseGod)
+            _status.BaseGodModeEnabled = requestedBaseGod;
         if (data.Value<bool?>("mapSkipEnabled") is bool mapSkip) _status.MapSkipEnabled = mapSkip;
         if (data.Value<bool?>("rewardChestBypassEnabled") is bool rewardChestBypass)
             _status.RewardChestBypassEnabled = rewardChestBypass;
@@ -1687,6 +1828,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _nextAutomaticCheatEnableUtc = default;
         _lastAutomaticCheatEnableError = string.Empty;
         ResetCheatApplicationMarkers();
+        ResetCheatObservation();
         _connectionLabel = "等待游戏连接";
         _connectionReason = string.Empty;
     }
@@ -1699,12 +1841,15 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         _editorMissingSinceUtc = null;
         _status = null;
         ResetCheatApplicationMarkers();
+        ResetCheatObservation();
     }
 
     private void InvalidateTrust()
     {
         _trusted = false;
         _hello = null;
+        _status = null;
+        ResetCheatObservation();
         ResetCheatApplicationMarkers();
         if (_session != null) _session.ProcessInstanceId = string.Empty;
     }
@@ -1782,7 +1927,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             reason = _connectionReason,
             processId = _editorTrustedInstance?.ProcessId ?? _session?.ProcessId,
             target = !string.IsNullOrWhiteSpace(_selectedEditorInstanceId) ? "editor" : _game != null ? "player" : "none",
-            cheatAvailable = _hello?.CheatAvailable == true || _status?.CheatAvailable == true,
+            cheatAvailable = _status != null ? _status.CheatAvailable : _hello?.CheatAvailable == true,
             autoplayActive = _status?.RunState is AutoPlayerRunState.Running or AutoPlayerRunState.Paused
         },
         hello = _hello,
@@ -1796,11 +1941,88 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
     private async Task EmitSnapshotAsync() => await _emit("snapshot", BuildSnapshot());
 
+    /// <summary>轮询路径的快照出口：关键状态变化立即推送，其余最多每 2 秒刷新一次。</summary>
+    private async Task EmitPollSnapshotIfChangedAsync()
+    {
+        if (_pollSnapshotGate.ShouldEmit(BuildPollSnapshotSignature(), DateTime.UtcNow))
+            await EmitSnapshotAsync();
+    }
+
+    private string BuildPollSnapshotSignature()
+    {
+        SaveBackupStatus backups = _saveBackups.Snapshot(
+            _settings.AutomaticSaveBackupEnabled,
+            _settings.MaximumSaveBackups);
+        StringBuilder signature = new(512);
+        signature.Append("trusted=").Append(_trusted)
+            .Append(";label=").Append(_connectionLabel)
+            .Append(";reason=").Append(_connectionReason)
+            .Append(";process=").Append(_editorTrustedInstance?.ProcessId ?? _session?.ProcessId)
+            .Append(";target=").Append(_selectedEditorInstanceId)
+            .Append(";hello=").Append(_hello != null)
+            .Append(";game=").Append(_game?.GameRoot)
+            .Append(";plugin=").Append(_pluginStatus == null
+                ? string.Empty
+                : $"{_pluginStatus.State}|{_pluginStatus.PluginVersion}|{_pluginStatus.Detail}")
+            .Append(";editorProject=").Append(_editorProject == null
+                ? string.Empty
+                : $"{_editorProject.Valid}|{_editorProject.Path}|{_editorProject.BridgeInstalled}|{_editorProject.Message}")
+            .Append(";editorConnection=").Append(_editorConnection == null
+                ? string.Empty
+                : $"{_editorConnection.Success}|{_editorConnection.Message}|{_editorConnection.InstanceId}|{_editorConnection.RuntimeReady}|{_editorConnection.Mode}|{_editorConnection.SceneName}|{_editorConnection.RunStatusReady}")
+            .Append(";editorInstances=").Append(string.Join(",", _editorInstances
+                .OrderBy(instance => instance.InstanceId, StringComparer.Ordinal)
+                .Select(instance => $"{instance.InstanceId}:{instance.Mode}:{instance.RuntimeReady}:{instance.SceneName}:{instance.ProjectPath}")))
+            .Append(";backup=").Append($"{backups.Enabled}|{backups.MaximumBackups}|{backups.BackupCount}|{backups.BackupRoot}|{backups.LatestBackup}|{backups.LastMessage}|{backups.LastBackupUtc:O}|{backups.Pending}|{backups.Busy}")
+            .Append(";update=").Append(_updateStatus == null
+                ? string.Empty
+                : $"{_updateStatus.Success}|{_updateStatus.UpdateAvailable}|{_updateStatus.CurrentVersion}|{_updateStatus.LatestVersion}|{_updateStatus.Message}")
+            .Append(";logs=").Append(_logSequence)
+            .Append(";status=").Append(DescribePollStatus(_status));
+        return signature.ToString();
+    }
+
+    /// <summary>轮询快照里需要立即反映的状态；FPS、时间线和逐条行动消息交给定时刷新。</summary>
+    internal static string DescribePollStatus(AutoPlayerStatus? status)
+    {
+        if (status == null) return string.Empty;
+        return string.Join("|", new object?[]
+        {
+            status.RunState,
+            status.Stage,
+            status.StageDetail,
+            status.Outcome,
+            status.Scene,
+            status.NeedsProcessRestart,
+            status.ConsecutiveFailures,
+            status.WavesStarted,
+            status.WavesCompleted,
+            status.CurrentMapStage,
+            status.CurrentMapLayer,
+            status.CurrentFlowChapter,
+            status.ActiveSaveRoot,
+            status.CheatSessionAuthorized,
+            status.CheatAvailable,
+            status.CheatModeEnabled,
+            status.CheatUsed,
+            status.CheatActionCount,
+            status.EnemyIdsVisible,
+            status.EnemyBuffsVisible,
+            status.EnemyHitFlashSeconds.ToString("R", CultureInfo.InvariantCulture),
+            status.BaseGodModeEnabled,
+            status.MapSkipEnabled,
+            status.RewardChestBypassEnabled,
+            status.RunIntegrity,
+            status.CheatAvailabilityReason
+        });
+    }
+
     private void AddLog(string level, string message, bool emit = true)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
         _logs.Add(new HostLogEntry(DateTime.UtcNow, level, message.Trim()));
         if (_logs.Count > MaximumLogEntries) _logs.RemoveRange(0, _logs.Count - MaximumLogEntries);
+        _logSequence++;
         if (emit) _ = _emit("log", _logs[^1]);
     }
 
@@ -1946,5 +2168,67 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         }
         _pollLifetime.Dispose();
         _operationGate.Dispose();
+    }
+}
+
+/// <summary>
+/// 单条作弊设置的同步状态：只有下发成功才视为已应用；失败清标记并在 5 秒后重试。
+/// </summary>
+internal sealed class CheatSettingApplyTracker
+{
+    public static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(5);
+    private bool _applied;
+    private string _desired = string.Empty;
+    private DateTime _nextAttemptUtc = DateTime.MinValue;
+
+    public bool NeedsApply(string desired, DateTime nowUtc)
+    {
+        if (_applied && string.Equals(_desired, desired, StringComparison.Ordinal)) return false;
+        return nowUtc >= _nextAttemptUtc;
+    }
+
+    public void RecordSuccess(string desired)
+    {
+        _applied = true;
+        _desired = desired;
+        _nextAttemptUtc = DateTime.MinValue;
+    }
+
+    public void RecordFailure(DateTime nowUtc)
+    {
+        _applied = false;
+        _nextAttemptUtc = nowUtc.Add(RetryInterval);
+    }
+
+    public void Clear()
+    {
+        _applied = false;
+        _desired = string.Empty;
+        _nextAttemptUtc = DateTime.MinValue;
+    }
+}
+
+/// <summary>
+/// 轮询快照节流：关键状态变化立即推送，只有 FPS、时间线等易变数据时最多每 2 秒刷新一次。
+/// </summary>
+internal sealed class PollSnapshotGate
+{
+    public static readonly TimeSpan MaximumQuietInterval = TimeSpan.FromSeconds(2);
+    private string _signature = string.Empty;
+    private bool _hasEmitted;
+    private DateTime _lastEmitUtc = DateTime.MinValue;
+
+    public bool ShouldEmit(string signature, DateTime nowUtc)
+    {
+        if (!_hasEmitted
+            || !string.Equals(_signature, signature, StringComparison.Ordinal)
+            || nowUtc - _lastEmitUtc >= MaximumQuietInterval)
+        {
+            _signature = signature;
+            _lastEmitUtc = nowUtc;
+            _hasEmitted = true;
+            return true;
+        }
+        return false;
     }
 }

@@ -19,11 +19,34 @@ internal static class EditorRunStatusReader
     private const string HudPanelTypeName = "MetroTD.UISystem.MultiFunBtn";
 
     private static readonly Regex StageLabelPattern = new(@"^\s*(\d+)\s*-\s*(\d+)\s*$", RegexOptions.CultureInvariant);
+    private static readonly object s_cacheLock = new();
+    private static TimeSpan s_cacheTtl = TimeSpan.FromSeconds(2);
+    private static JObject? s_cachedStatus;
+    private static DateTime s_cacheExpiresUtc = DateTime.MinValue;
     private static MethodInfo? s_saveManagerGetter;
     private static MethodInfo? s_saveManagerGetPath;
     private static Type? s_hudPanelType;
+    private static PropertyInfo? s_hudPanelInstanceProperty;
+    private static FieldInfo? s_roomTextField;
+    private static PropertyInfo? s_roomTextProperty;
     private static bool s_hudPanelResolutionFailed;
     private static bool s_saveManagerResolutionFailed;
+
+    /// <summary>
+    /// 运行状态缓存有效期。Host 每 850ms 轮询 /api/status，缓存可避免每次都在主线程重扫存档目录；
+    /// 测试可缩短该值以验证过期行为。
+    /// </summary>
+    internal static TimeSpan CacheTtl
+    {
+        get
+        {
+            lock (s_cacheLock) return s_cacheTtl;
+        }
+        set
+        {
+            lock (s_cacheLock) s_cacheTtl = value;
+        }
+    }
 
     public static JObject Empty() => new()
     {
@@ -33,7 +56,35 @@ internal static class EditorRunStatusReader
         ["currentMapLayer"] = -1
     };
 
+    /// <summary>清除运行状态缓存，供测试或运行模式切换使用。</summary>
+    internal static void ResetCache()
+    {
+        lock (s_cacheLock)
+        {
+            s_cachedStatus = null;
+            s_cacheExpiresUtc = DateTime.MinValue;
+        }
+    }
+
     public static JObject Build()
+    {
+        lock (s_cacheLock)
+        {
+            if (s_cachedStatus != null && DateTime.UtcNow < s_cacheExpiresUtc)
+                return (JObject)s_cachedStatus.DeepClone();
+        }
+
+        JObject status = BuildSnapshot();
+        lock (s_cacheLock)
+        {
+            s_cachedStatus = (JObject)status.DeepClone();
+            s_cacheExpiresUtc = DateTime.UtcNow.Add(s_cacheTtl);
+        }
+
+        return status;
+    }
+
+    private static JObject BuildSnapshot()
     {
         JObject status = Empty();
         try
@@ -118,13 +169,7 @@ internal static class EditorRunStatusReader
         {
             object? panel = ResolveHudPanel();
             if (panel == null) return false;
-            object? label = panel.GetType()
-                .GetField("m_roomText", BindingFlags.NonPublic | BindingFlags.Instance)?
-                .GetValue(panel);
-            string? text = label?
-                .GetType()
-                .GetProperty("text", BindingFlags.Public | BindingFlags.Instance)?
-                .GetValue(label) as string;
+            string? text = ReadStageLabel(panel);
             Match match = StageLabelPattern.Match(text ?? string.Empty);
             if (!match.Success) return false;
 
@@ -142,21 +187,45 @@ internal static class EditorRunStatusReader
         }
     }
 
+    private static string? ReadStageLabel(object panel)
+    {
+        if (s_roomTextField == null)
+        {
+            s_roomTextField = panel.GetType()
+                .GetField("m_roomText", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (s_roomTextField == null) return null;
+        }
+
+        object? label = s_roomTextField.GetValue(panel);
+        if (label == null) return null;
+        s_roomTextProperty ??= label.GetType()
+            .GetProperty("text", BindingFlags.Public | BindingFlags.Instance);
+        return s_roomTextProperty?.GetValue(label) as string;
+    }
+
     private static object? ResolveHudPanel()
     {
         if (s_hudPanelResolutionFailed) return null;
-        s_hudPanelType ??= FindType(HudPanelTypeName);
         if (s_hudPanelType == null)
         {
-            s_hudPanelResolutionFailed = true;
-            return null;
+            s_hudPanelType = FindType(HudPanelTypeName);
+            if (s_hudPanelType == null)
+            {
+                s_hudPanelResolutionFailed = true;
+                return null;
+            }
         }
 
         try
         {
-            return s_hudPanelType
-                .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?
-                .GetValue(null);
+            if (s_hudPanelInstanceProperty == null)
+            {
+                s_hudPanelInstanceProperty = s_hudPanelType.GetProperty(
+                    "Instance",
+                    BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            }
+
+            return s_hudPanelInstanceProperty?.GetValue(null);
         }
         catch (Exception)
         {

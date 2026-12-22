@@ -114,6 +114,34 @@ describe('objects page', () => {
     expect(rowNames()).toEqual(['场上高爆二星车'])
   })
 
+  it('shows the vehicle filter empty state only on the vehicle tab', async () => {
+    window.loopstructorDesktop = {
+      cheatCommand: vi.fn(async (command: string) => command === 'cheat.queryEnemies'
+        ? { success: true, message: '', data: { enemies: [] } }
+        : { success: true, message: '', data: {} }),
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = snapshot()
+    store.connected = true
+    store.vehicles = [vehicle()]
+    store.enemies = []
+    store.catalog = { vehicles: [], enchantments: [] }
+
+    const wrapper = mountPage()
+    await buttonByText(wrapper, '背包').trigger('click')
+
+    expect(wrapper.get('.entity-table .empty-state-panel strong').text()).toBe('没有匹配的战车')
+    expect(wrapper.get('.entity-table .empty-state-panel p').text()).toBe('调整筛选条件。')
+
+    await buttonByText(wrapper, '怪物').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.entity-table .empty-state-panel strong').text()).toBe('还没有读取到怪物')
+    expect(wrapper.get('.entity-table .empty-state-panel p').text()).toBe('点击右上角刷新读取当前场景。')
+    expect(wrapper.text()).not.toContain('没有匹配的战车')
+    expect(wrapper.text()).not.toContain('调整筛选条件。')
+  })
+
   it('keeps the editor selection and refreshes values after a successful modification', async () => {
     const initial = vehicle()
     const updated = vehicle({

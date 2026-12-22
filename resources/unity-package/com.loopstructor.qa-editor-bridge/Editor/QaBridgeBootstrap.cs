@@ -54,9 +54,16 @@ namespace Loopstructor.QA.EditorBridge
         /// <summary>停止运行模块、Bridge 与主线程派发器。</summary>
         private static void Stop()
         {
-            m_server?.Dispose();
+            QaBridgeServer server = m_server;
             m_server = null;
-            QaMainThreadDispatcher.Uninstall();
+            try
+            {
+                server?.Dispose();
+            }
+            finally
+            {
+                QaMainThreadDispatcher.Uninstall();
+            }
         }
     }
 }

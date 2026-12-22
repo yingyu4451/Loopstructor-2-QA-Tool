@@ -41,11 +41,16 @@ public sealed class HudStageProgressContractTests
         using AssemblyDefinition plugin = Read("Loopstructor.AutoPlayer.Plugin.dll");
         TypeDefinition bridge = RequireType(plugin, BridgeType);
         MethodDefinition read = RequireMethod(bridge, "TryReadHudStageLabel");
-        string[] literals = LoadedStrings(read).ToArray();
+        MethodDefinition resolveMembers = RequireMethod(bridge, "TryEnsureHudStageMembers");
+        MethodDefinition resolveText = RequireMethod(bridge, "ResolveLabelTextProperty");
+        string[] literals = LoadedStrings(resolveMembers).ToArray();
 
         Assert.Contains("MetroTD.UISystem.MultiFunBtn", literals);
         Assert.Contains("m_roomText", literals);
-        Assert.Contains("text", literals);
+        Assert.Contains("text", LoadedStrings(resolveText).ToArray());
+        Assert.Contains(Calls(read), IsCall(BridgeType, "TryEnsureHudStageMembers"));
+        Assert.Contains(Calls(read), IsCall(BridgeType, "ResolveLabelTextProperty"));
+        Assert.DoesNotContain(Calls(read), IsCall(BridgeType, "FindType"));
 
         MethodDefinition typeInitializer = RequireMethod(bridge, ".cctor");
         Assert.Contains(
@@ -57,13 +62,16 @@ public sealed class HudStageProgressContractTests
     public void DisplayProgress_ReusesTheMultiFunBtnLayerConversion()
     {
         using AssemblyDefinition plugin = Read("Loopstructor.AutoPlayer.Plugin.dll");
+        TypeDefinition bridge = RequireType(plugin, BridgeType);
         MethodDefinition display = RequireMethod(RequireType(plugin, BridgeType), "TryGetDisplayProgress");
         string[] literals = LoadedStrings(display).ToArray();
 
         Assert.Contains("MetroTD.UISystem.MultiFunBtn", literals);
         Assert.Contains("GetLayerProgress", literals);
-        Assert.Contains("MetroTD.RoomSystem.RoomMapSpawner", literals);
-        Assert.Contains("StageStep", literals);
+        Assert.Contains(Calls(display), IsCall(BridgeType, "TryEnsureMapSpawnerMembers"));
+        MethodDefinition spawner = RequireMethod(bridge, "TryEnsureMapSpawnerMembers");
+        Assert.Contains("MetroTD.RoomSystem.RoomMapSpawner", LoadedStrings(spawner));
+        Assert.Contains("StageStep", LoadedStrings(spawner));
     }
 
     [Theory]

@@ -433,6 +433,174 @@ public sealed class ManagerSettingsStoreTests
         }
     }
 
+    [Fact]
+    public void Load_InvalidFieldTypeKeepsOtherSettingsAndReportsFieldWarning()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            string settingsPath = Path.Combine(root, "settings.json");
+            File.WriteAllText(
+                settingsPath,
+                """
+                {
+                  "gameRoot": "C:\\Games\\Loopstructor2",
+                  "maximumSaveBackups": 15,
+                  "gameSpeedOverrideEnabled": true,
+                  "gitHubOwner": "custom-owner",
+                  "skipStory": "not-a-boolean"
+                }
+                """);
+
+            ManagerSettings settings = new ManagerSettingsStore(settingsPath).Load(out string warning);
+
+            Assert.True(File.Exists(settingsPath), "单个字段无效时不应移走设置文件。");
+            Assert.Empty(Directory.GetFiles(root, "settings.json.bad-*"));
+            Assert.Equal("C:\\Games\\Loopstructor2", settings.GameRoot);
+            Assert.Equal(15, settings.MaximumSaveBackups);
+            Assert.True(settings.GameSpeedOverrideEnabled);
+            Assert.Equal("custom-owner", settings.GitHubOwner);
+            Assert.False(settings.SkipStory);
+            Assert.Contains("SkipStory", warning, StringComparison.Ordinal);
+            Assert.Contains("默认", warning, StringComparison.Ordinal);
+            Assert.DoesNotContain("GameRoot", warning, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_InvalidEnumValuesFallBackToDefaultsWhileValidValuesSurvive()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            string settingsPath = Path.Combine(root, "settings.json");
+            File.WriteAllText(
+                settingsPath,
+                """
+                {
+                  "SkipStory": true,
+                  "DecisionPriority": "not-a-priority",
+                  "UiScaleMode": 9,
+                  "GameMode": "random",
+                  "ProfileName": "custom-profile"
+                }
+                """);
+
+            ManagerSettings settings = new ManagerSettingsStore(settingsPath).Load(out string warning);
+
+            Assert.True(File.Exists(settingsPath));
+            Assert.True(settings.SkipStory);
+            Assert.Equal(AutomationDecisionPriority.CatapultPoints, settings.DecisionPriority);
+            Assert.Equal(UiScaleMode.System, settings.UiScaleMode);
+            Assert.Equal(AutomationGameMode.Random, settings.GameMode);
+            Assert.Equal("custom-profile", settings.ProfileName);
+            Assert.Contains("DecisionPriority", warning, StringComparison.Ordinal);
+            Assert.Contains("UiScaleMode", warning, StringComparison.Ordinal);
+            Assert.DoesNotContain("GameMode", warning, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_OutOfRangeNumericEnumFallsBackWithoutQuarantine()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            string settingsPath = Path.Combine(root, "settings.json");
+            File.WriteAllText(
+                settingsPath,
+                """
+                {
+                  "UiScaleMode": 9,
+                  "GameMode": 0,
+                  "DecisionPriority": 0,
+                  "SkipStory": true,
+                  "ProfileName": "numeric-enum"
+                }
+                """);
+
+            ManagerSettings settings = new ManagerSettingsStore(settingsPath).Load(out string warning);
+
+            Assert.True(File.Exists(settingsPath));
+            Assert.Equal(UiScaleMode.System, settings.UiScaleMode);
+            Assert.Equal(AutomationGameMode.Common, settings.GameMode);
+            Assert.Equal(AutomationDecisionPriority.VehicleRewards, settings.DecisionPriority);
+            Assert.True(settings.SkipStory);
+            Assert.Equal("numeric-enum", settings.ProfileName);
+            Assert.Contains("UiScaleMode", warning, StringComparison.Ordinal);
+            Assert.DoesNotContain("GameMode", warning, StringComparison.Ordinal);
+            Assert.DoesNotContain("DecisionPriority", warning, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_BrokenJsonStillQuarantinesFileAndReturnsDefaults()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            string settingsPath = Path.Combine(root, "settings.json");
+            File.WriteAllText(settingsPath, """{"GameRoot": "C:\\Games", "SkipStory": tru""");
+
+            ManagerSettings settings = new ManagerSettingsStore(settingsPath).Load(out string warning);
+
+            Assert.Equal(string.Empty, settings.GameRoot);
+            Assert.False(File.Exists(settingsPath));
+            string[] quarantined = Directory.GetFiles(root, "settings.json.bad-*");
+            Assert.Single(quarantined);
+            Assert.Contains("损坏文件", warning, StringComparison.Ordinal);
+            Assert.Contains(quarantined[0], warning, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_InvalidFieldStillAppliesLegacySpeedMigration()
+    {
+        string root = CreateTemporaryDirectory();
+        try
+        {
+            string settingsPath = Path.Combine(root, "settings.json");
+            File.WriteAllText(
+                settingsPath,
+                """
+                {
+                  "SpeedState": 2,
+                  "SkipStory": "not-a-boolean",
+                  "MaximumSaveBackups": 12
+                }
+                """);
+
+            ManagerSettings settings = new ManagerSettingsStore(settingsPath).Load(out string warning);
+
+            Assert.True(settings.OverrideGameSpeed);
+            Assert.Equal(0, settings.SpeedState);
+            Assert.False(settings.SkipStory);
+            Assert.Equal(12, settings.MaximumSaveBackups);
+            Assert.Contains("1x", warning, StringComparison.Ordinal);
+            Assert.Contains("SkipStory", warning, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string path = Path.Combine(Path.GetTempPath(), "LoopstructorAutoPlayerTests", Guid.NewGuid().ToString("N"));

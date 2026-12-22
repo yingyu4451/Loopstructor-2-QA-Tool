@@ -440,6 +440,13 @@ internal sealed class AutoPlayController
                 return false;
             }
 
+            if (_openingPendingDisposableMutationGuard.IsArmed)
+            {
+                message =
+                    "上一条开局弹射点确认仍在只读对账中；结果确定前不能开始新的自动游玩，且不会重发该写命令。";
+                return false;
+            }
+
             if (_defensePendingDisposableMutationGuard.IsArmed)
             {
                 message =
@@ -487,9 +494,11 @@ internal sealed class AutoPlayController
                 return false;
             }
 
-            if (_runState == AutoPlayerRunState.Running)
+            if (_runState is AutoPlayerRunState.Running or AutoPlayerRunState.Paused)
             {
-                message = "自动游玩已在运行。";
+                message = _runState == AutoPlayerRunState.Paused
+                    ? "自动游玩当前已暂停；请继续或停止后再重新开始。"
+                    : "自动游玩已在运行。";
                 return false;
             }
 
@@ -680,6 +689,13 @@ internal sealed class AutoPlayController
                 return false;
             }
 
+            if (_openingPendingDisposableMutationGuard.IsArmed)
+            {
+                message =
+                    "开局弹射点确认结果仍在只读对账中；为避免丢失写入账本，暂时不能暂停，也不会重发确认命令。";
+                return false;
+            }
+
             if (_defensePendingDisposableMutationGuard.IsArmed)
             {
                 message =
@@ -744,6 +760,13 @@ internal sealed class AutoPlayController
                 return false;
             }
 
+            if (_openingPendingDisposableMutationGuard.IsArmed)
+            {
+                message =
+                    "开局弹射点确认结果仍在只读对账中；为避免丢失写入账本，暂时不能停止，也不会重发确认命令。";
+                return false;
+            }
+
             if (_defensePendingDisposableMutationGuard.IsArmed)
             {
                 message =
@@ -775,6 +798,11 @@ internal sealed class AutoPlayController
     public void Tick()
     {
         _freshFullWaveQueryIssued = false;
+        // Unsupported builds (fingerprint/runtime-contract failure) never install the game patches
+        // or accept writes. Skip the per-second save-root/flow/stage probes entirely and only keep
+        // the read-only snapshot reporting alive; the game process stays unmodified.
+        if (!string.IsNullOrEmpty(_compatibilityError)) return;
+
         // The isolation probe only runs in QA mode, but the save path must still be resolved in
         // player mode: the auto-backup service keys off this value. The SaveManager contract is
         // resolved and cached once, so the once-per-second call stays cheap (a repeated full type
@@ -801,7 +829,7 @@ internal sealed class AutoPlayController
 
         Scene activeSceneInfo = SceneManager.GetActiveScene();
         ObserveActiveScene(activeSceneInfo);
-        if (string.Equals(activeSceneInfo.name, "NewGameScene", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(_scene, "NewGameScene", StringComparison.OrdinalIgnoreCase))
         {
             ObserveMapProgress(recordTimeline: _runState == AutoPlayerRunState.Running);
         }
@@ -834,7 +862,36 @@ internal sealed class AutoPlayController
             return;
         }
 
-        string activeScene = activeSceneInfo.name;
+        string activeScene = _scene;
+        if (_openingPendingDisposableMutationGuard.IsArmed)
+        {
+            // The opening pending-disposable guard is a write-once ledger just like the defense
+            // guards below. Keep the opening preparation active and reconcile read-only here so a
+            // rejected pause/stop cannot drop the ledger and leave the run stuck without polling.
+            _openingDefensePreparationActive = true;
+            _defensePrepared = false;
+            if (!string.Equals(activeScene, "NewGameScene", StringComparison.OrdinalIgnoreCase))
+            {
+                SetStage(
+                    AutomationStage.Recovery,
+                    "开局弹射点确认结果仍未知；正在等待游戏内场景恢复后继续只读对账，不会重发写命令。");
+                return;
+            }
+
+            try
+            {
+                HandlePendingOpeningDisposableMutation();
+                CheckForStall();
+            }
+            catch (Exception exception)
+            {
+                RegisterFailure("开局弹射点写入只读对账发生异常：" + exception.Message);
+                _log.LogError("开局弹射点写入只读对账发生未处理异常：" + exception);
+            }
+
+            return;
+        }
+
         if (_defensePendingDisposableMutationGuard.IsArmed)
         {
             _defenseMaintenanceRequested = true;
@@ -958,6 +1015,7 @@ internal sealed class AutoPlayController
                 Stage = _stage,
                 StageDetail = _stageDetail,
                 Scene = _scene,
+                SceneHandle = _sceneHandle,
                 ProductName = _fingerprint.ProductName,
                 CompanyName = _fingerprint.CompanyName,
                 GameVersion = _fingerprint.ProductVersion,
@@ -1941,8 +1999,16 @@ internal sealed class AutoPlayController
 
     private void ObserveActiveScene(Scene activeScene)
     {
-        string sceneName = activeScene.name ?? string.Empty;
         int sceneHandle = activeScene.handle;
+        // Unity's Scene.name allocates a new managed string on every call. The handle is a cheap
+        // value that identifies the loaded scene instance, so compare it first and only read the
+        // name when the handle changed (or is unavailable, 0, in which case fall back to names).
+        if (sceneHandle != 0 && sceneHandle == _sceneHandle)
+        {
+            return;
+        }
+
+        string sceneName = activeScene.name ?? string.Empty;
         if (string.Equals(sceneName, _scene, StringComparison.Ordinal) && sceneHandle == _sceneHandle)
         {
             return;
@@ -6189,8 +6255,32 @@ internal sealed class AutoPlayController
 
             case DefenseMaintenanceStep.DrawExpansion:
                 AutomationAction? expansion = _defenseExpansionAction;
-                if (expansion == null || !ExecuteWithResult(expansion, optional: true, out JObject drawResult))
+                if (expansion == null)
                 {
+                    RememberRejectedDefenseExpansionPath(expansion);
+                    if (_runState == AutoPlayerRunState.Running)
+                    {
+                        FinishDefenseMaintenance("玩家拖线扩建没有成功提交；已停止本轮扩建，稍后继续正常游玩。", warning: true);
+                    }
+                    return true;
+                }
+
+                // The expansion draw is a structural write like insert/move: Pending/Unsafe outcomes
+                // must arm the one-shot guard and reconcile read-only instead of being treated as a
+                // clean failure (which used to skip the guard and allow the next round to draw again).
+                if (!IssueGuardedDefenseMutation(
+                        expansion,
+                        "draw-expansion:" + BattleDecisionEngine.BuildDefenseExpansionPathKey(
+                            expansion.Arguments["linePointInstanceIds"]),
+                        out RuntimeResultDisposition expansionDisposition,
+                        out JObject drawResult))
+                {
+                    return true;
+                }
+
+                if (expansionDisposition == RuntimeResultDisposition.Failure)
+                {
+                    _defenseStructuralMutationGuard.Reset();
                     RememberRejectedDefenseExpansionPath(expansion);
                     if (_runState == AutoPlayerRunState.Running)
                     {
@@ -6204,12 +6294,31 @@ internal sealed class AutoPlayController
                 _defenseRailVerificationAttempts = 0;
                 _defenseExpansionVerificationAttempts = 0;
                 _defenseMaintenanceStep = DefenseMaintenanceStep.VerifyExpansionRail;
-                ScheduleDefenseMaintenanceStep("额外闭环已提交，正在验证唯一新增轨道的身份和站点集合。");
+                ScheduleDefenseMaintenanceStep(
+                    expansionDisposition == RuntimeResultDisposition.Success
+                        ? "额外闭环已提交，正在验证唯一新增轨道的身份和站点集合。"
+                        : "玩家拖线扩建返回等待状态；已锁定本次写入，后续只读对账且不会重发画轨命令。");
                 return true;
 
             case DefenseMaintenanceStep.VerifyExpansionRail:
                 if (!TryInvokeOptionalReadOnly("queryRail", null, out JObject currentRails))
                 {
+                    if (_defenseStructuralMutationGuard.IsArmed)
+                    {
+                        if (_defenseStructuralMutationGuard.HasTimedOut(
+                                Time.realtimeSinceStartup,
+                                RewardSelectionSettlementTimeoutSeconds))
+                        {
+                            FaultRequiringProcessRestart(
+                                "玩家拖线扩建写入后无法读取轨道状态，且已超出安全对账时限；不会重发画轨命令。");
+                        }
+                        else
+                        {
+                            ScheduleDefenseMaintenanceStep("绘制后暂时无法读取轨道状态；继续只读对账，不会重复画线。");
+                        }
+                        return true;
+                    }
+
                     _defenseExpansionSuspended = true;
                     FinishDefenseMaintenance(
                         "绘制后无法读取轨道状态；为避免重复画线，本局暂停后续自动扩建。",
@@ -6230,6 +6339,8 @@ internal sealed class AutoPlayController
                         _defenseExpectedRailInstanceId);
                 if (railVerification.Verified && railVerification.Rail != null)
                 {
+                    _defenseStructuralMutationGuard.Reset();
+                    _pendingActionKey = string.Empty;
                     RailRuntimeValidation exactRailTopology =
                         RailRuntimeTopologyInspector.InspectRail(railVerification.Rail);
                     if (!exactRailTopology.Loop.IsValid)
@@ -6265,6 +6376,19 @@ internal sealed class AutoPlayController
                 }
 
                 _defenseExpansionSuspended = true;
+                if (_defenseStructuralMutationGuard.IsArmed)
+                {
+                    if (_defenseStructuralMutationGuard.OutcomeUnknown)
+                    {
+                        FaultRequiringProcessRestart(
+                            railVerification.Detail +
+                            " 玩家拖线扩建的最终结果仍未知；不会重发画轨命令，请彻底重启游戏进程。");
+                        return true;
+                    }
+
+                    _defenseStructuralMutationGuard.Reset();
+                    _pendingActionKey = string.Empty;
+                }
                 FinishDefenseMaintenance(
                     railVerification.Detail + " 为避免重复画线，本局暂停后续自动扩建。",
                     warning: true);
@@ -7382,7 +7506,9 @@ internal sealed class AutoPlayController
 
     private void ResumeOrResetOpeningDefensePreparation()
     {
-        _openingDefensePreparationActive = false;
+        // An armed opening write keeps its write-once ledger and must keep receiving read-only
+        // reconciliation. Only clear the active flag when there is no pending opening write.
+        _openingDefensePreparationActive = _openingPendingDisposableMutationGuard.IsArmed;
         _deferOpeningDefenseCommandOnce = false;
         _openingDefenseInteractionInstanceId = 0;
         _openingDefenseWaitingForForeignPreview = false;
@@ -7795,6 +7921,17 @@ internal sealed class AutoPlayController
 
     private void ApplyPause()
     {
+        if (_openingPendingDisposableMutationGuard.IsArmed)
+        {
+            _runState = AutoPlayerRunState.Running;
+            _openingDefensePreparationActive = true;
+            _defensePrepared = false;
+            SetStage(
+                AutomationStage.Recovery,
+                "开局弹射点确认仍在只读对账中；内部暂停请求已拒绝，写入账本保持锁定。");
+            return;
+        }
+
         if (_defenseStructuralMutationGuard.IsArmed)
         {
             _runState = AutoPlayerRunState.Running;
@@ -7827,6 +7964,17 @@ internal sealed class AutoPlayController
 
     private void ApplyStop()
     {
+        if (_openingPendingDisposableMutationGuard.IsArmed)
+        {
+            _runState = AutoPlayerRunState.Running;
+            _openingDefensePreparationActive = true;
+            _defensePrepared = false;
+            SetStage(
+                AutomationStage.Recovery,
+                "开局弹射点确认仍在只读对账中；内部停止请求已拒绝，写入账本保持锁定。");
+            return;
+        }
+
         if (_defenseStructuralMutationGuard.IsArmed)
         {
             _runState = AutoPlayerRunState.Running;

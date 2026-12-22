@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Loopstructor.AutoPlayer.Core;
 using Newtonsoft.Json.Linq;
@@ -267,6 +269,13 @@ internal sealed class CheatRuntimeBridge
             ["BattleObjectFlightDistanceAttributeFactor"] = "战斗对象飞行距离属性系数"
         };
 
+    private static readonly ConcurrentDictionary<(Type Type, string Name), MemberLookup> MemberLookups = new();
+    private static readonly ConcurrentDictionary<(Type Type, string Name), MemberLookup> StaticMemberLookups = new();
+    private static readonly ConcurrentDictionary<(Type Type, string Name), MemberLookup> SetMemberLookups = new();
+    private static readonly ConcurrentDictionary<MethodLookupKey, MethodInfo?> MethodLookups = new();
+    private static readonly ConcurrentDictionary<Type, MemberLookup> SingletonLookups = new();
+    private static readonly ConcurrentDictionary<string, Type> TypeLookupCache = new(StringComparer.Ordinal);
+
     private readonly List<string> _missingMembers = new();
     private readonly object _godModeSource = new();
     private readonly Dictionary<int, CatalogIcon> _catalogIcons = new();
@@ -436,7 +445,10 @@ internal sealed class CheatRuntimeBridge
         }
     }
 
-    public void Initialize(string artifactRoot, Action<string>? warningLogger = null)
+    public void Initialize(
+        string artifactRoot,
+        Action<string>? warningLogger = null,
+        bool allowRuntimePatches = true)
     {
         _artifactRoot = Path.GetFullPath(artifactRoot);
         _warningLogger = warningLogger;
@@ -466,17 +478,22 @@ internal sealed class CheatRuntimeBridge
         _mainStationType = Require("MetroTD.CatapultSystem.MainStation");
         _waveControllerType = Require("MetroTD.RoomSystem.WaveDurationController");
         _waveProgressControllerType = Require("MetroTD.RoomSystem.WaveProgressController");
-        // 灰市升级的组件替换会把真实异常吞掉；启动时就挂只读诊断补丁，失败不影响其它功能。
-        VehicleSwapDiagnostics.EnsureInstalled();
-        // 选关门禁的 SetRewardChoiceBlocked 在 UI 刷新时每帧调用；启动时就挂补丁，避免首次点击后才补丁。
-        if (!RewardChestBypassPatch.TryInstall(out string rewardChestBypassError))
+        // 兼容性检查未通过时游戏进程必须保持未修改；只有通过门禁的 Player
+        // 运行时（以及默认开放的 Editor 运行时）才安装这三组运行时补丁。
+        if (allowRuntimePatches)
         {
-            _warningLogger?.Invoke("奖励箱选关补丁未安装：" + rewardChestBypassError);
-        }
-        // 受击闪白时长只影响 PlayHit 的表现 Tween；启动时挂载，首次设置无需重新进局。
-        if (!EnemyHitFlashPatch.TryInstall(out string enemyHitFlashError))
-        {
-            _warningLogger?.Invoke("受击闪白时长补丁未安装：" + enemyHitFlashError);
+            // 灰市升级的组件替换会把真实异常吞掉；启动时就挂只读诊断补丁，失败不影响其它功能。
+            VehicleSwapDiagnostics.EnsureInstalled();
+            // 选关门禁的 SetRewardChoiceBlocked 在 UI 刷新时每帧调用；启动时就挂补丁，避免首次点击后才补丁。
+            if (!RewardChestBypassPatch.TryInstall(out string rewardChestBypassError))
+            {
+                _warningLogger?.Invoke("奖励箱选关补丁未安装：" + rewardChestBypassError);
+            }
+            // 受击闪白时长只影响 PlayHit 的表现 Tween；启动时挂载，首次设置无需重新进局。
+            if (!EnemyHitFlashPatch.TryInstall(out string enemyHitFlashError))
+            {
+                _warningLogger?.Invoke("受击闪白时长补丁未安装：" + enemyHitFlashError);
+            }
         }
         _agentCreatorType = Require("MetroTD.AISystem.AgentCreator");
         _enemyConfigType = Require("MetroTD.AISystem.SO_EnemyCfg");
@@ -538,7 +555,7 @@ internal sealed class CheatRuntimeBridge
                 && method.GetParameters().Length == 1);
         ValidateRuntimeContract();
         IsAvailable = _missingMembers.Count == 0;
-        if (IsAvailable)
+        if (IsAvailable && allowRuntimePatches)
         {
             SpawnPointCaptureInputPatch.Register(() =>
             {
@@ -1062,23 +1079,125 @@ internal sealed class CheatRuntimeBridge
                 return;
             }
 
-            MethodInfo? preview = _settlementUiType.GetMethod(
-                isWin ? "SettlementWin" : "SettlementLose",
-                BindingFlags.Public | BindingFlags.Instance,
-                null,
-                Type.EmptyTypes,
-                null);
-            if (preview == null)
-            {
-                _warningLogger?.Invoke("愿望单分支未继续：当前游戏缺少结算预览入口。");
-                return;
-            }
-            preview.Invoke(settlement, null);
-            if (flowActive) HookSettlementPreviewReturn(settlement);
+            // 经典结算的 SettlementWin / SettlementLose 会保存结算文件、上传未完成数据并触发
+            // 结算确认；愿望单预览只调用纯展示入口 ShowResult，并在之后接管返回按钮。
+            if (!TryShowClassicSettlementPreview(settlement, isWin)) return;
+            HookSettlementPreviewReturn(settlement);
         }
         catch (Exception exception)
         {
             _warningLogger?.Invoke("愿望单分支继续失败：" + Unwrap(exception).Message);
+        }
+    }
+
+    /// <summary>
+    /// 直接调用游戏私有 ShowResult 展示胜负预览：入参与 SettlementUI.ShowSettlement 一致，
+    /// 但不执行 SaveLegacyResultAsync / TryAutoSendResultOnce 等生产结算副作用。
+    /// </summary>
+    private bool TryShowClassicSettlementPreview(object settlement, bool isWin)
+    {
+        MethodInfo? showResult = _settlementUiType?.GetMethod(
+            "ShowResult",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        if (showResult == null)
+        {
+            _warningLogger?.Invoke("愿望单分支未继续：当前游戏缺少安全的结算预览入口。");
+            return false;
+        }
+
+        ParameterInfo[] parameters = showResult.GetParameters();
+        if (parameters.Length < 6
+            || parameters.Length > 11
+            || parameters[0].ParameterType != typeof(bool))
+        {
+            _warningLogger?.Invoke("愿望单分支未继续：当前游戏的结算预览入口参数不兼容。");
+            return false;
+        }
+
+        object? character = null;
+        try
+        {
+            MethodInfo? getClassicCharacter = _settlementUiType?.GetMethod(
+                "GetClassicCharacter",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            character = getClassicCharacter?.Invoke(null, null);
+        }
+        catch (Exception exception)
+        {
+            _warningLogger?.Invoke("愿望单分支未能读取结算角色，继续使用无角色预览：" + Unwrap(exception).Message);
+        }
+
+        object? relics = null;
+        Type? superModuleManagerType = _superModuleManagerType
+                                       ?? FindType("MetroTD.SuperModuleSystem.SuperModuleManager");
+        if (superModuleManagerType != null)
+        {
+            try
+            {
+                object? manager = TryGetSingleton(superModuleManagerType);
+                if (manager != null)
+                {
+                    relics = FindMethod(manager.GetType(), "GetCurrentAll")?.Invoke(manager, null);
+                }
+            }
+            catch (Exception exception)
+            {
+                _warningLogger?.Invoke("愿望单分支未能读取当前遗物，预览使用空遗物列表：" + Unwrap(exception).Message);
+            }
+        }
+
+        object? statistics = null;
+        Type? runtimeWaveDataType = FindType("MetroTD.UISystem.SettlementRuntimeWaveData");
+        if (runtimeWaveDataType != null)
+        {
+            try
+            {
+                MethodInfo? capture = runtimeWaveDataType.GetMethod(
+                    "CaptureRuntimeStatisticsData",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+                statistics = capture?.Invoke(null, null);
+            }
+            catch (Exception exception)
+            {
+                _warningLogger?.Invoke("愿望单分支未能采集当前统计，预览统计为空：" + Unwrap(exception).Message);
+            }
+        }
+
+        try
+        {
+            if (GetMember(settlement, "AutoSpawnTotalData") != null)
+            {
+                SetMemberValue(settlement, "AutoSpawnTotalData", true);
+            }
+        }
+        catch (Exception)
+        {
+            // 旧构建没有该属性时忽略。
+        }
+
+        object?[] arguments = new object?[parameters.Length];
+        arguments[0] = isWin;
+        arguments[1] = relics;
+        arguments[2] = GetMember(character, "characterIllustrationPrefab");
+        arguments[3] = GetMember(character, "characterChooseIcon");
+        arguments[4] = GetMember(character, isWin ? "settlementWinDialogues" : "settlementLoseDialogues");
+        arguments[5] = statistics;
+        if (parameters.Length > 6)
+            arguments[6] = GetMember(character, isWin ? "settlementWinDialogue" : "settlementLoseDialogue");
+        if (parameters.Length > 7) arguments[7] = false;
+        if (parameters.Length > 8) arguments[8] = Guid.Empty;
+        if (parameters.Length > 9) arguments[9] = GetMember(character, "characterName");
+        if (parameters.Length > 10) arguments[10] = null;
+
+        try
+        {
+            showResult.Invoke(settlement, arguments);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            _warningLogger?.Invoke("愿望单分支结算预览失败：" + Unwrap(exception).Message);
+            return false;
         }
     }
 
@@ -1108,6 +1227,7 @@ internal sealed class CheatRuntimeBridge
     }
 
     /// <summary>流程对局中的结算预览不可走真实返回流程，点击返回时只关闭预览面板。</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void HookSettlementPreviewReturn(object settlement)
     {
         try
@@ -1116,34 +1236,77 @@ internal sealed class CheatRuntimeBridge
                 "m_returnButton",
                 BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
             object? button = field?.GetValue(settlement);
-            if (button == null) return;
+            if (button == null)
+            {
+                _warningLogger?.Invoke("结算预览未找到返回按钮，返回操作可能无法只关闭预览。");
+                return;
+            }
             PropertyInfo? eventProperty = button.GetType().GetProperty(
                 "OnMouseLeftDown",
                 BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
-            if (eventProperty?.GetValue(button) is not UnityEngine.Events.UnityEvent unityEvent) return;
-            UnityEngine.Events.UnityAction close = null!;
-            close = () =>
+            object? eventValue = eventProperty?.GetValue(button);
+            if (eventValue == null)
             {
-                try { unityEvent.RemoveListener(close); }
-                catch (Exception) { }
-                try
-                {
-                    MethodInfo? closeSelf = _settlementUiType?.GetMethod(
-                        "CloseSelf",
-                        BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
-                    closeSelf?.Invoke(settlement, null);
-                }
-                catch (Exception exception)
-                {
-                    _warningLogger?.Invoke("关闭愿望单分支的结算预览失败：" + Unwrap(exception).Message);
-                }
-            };
-            unityEvent.AddListener(close);
+                _warningLogger?.Invoke("结算预览返回按钮缺少点击事件，无法接管返回操作。");
+                return;
+            }
+            HookSettlementPreviewReturnButton(settlement, eventValue);
         }
         catch (Exception exception)
         {
             _warningLogger?.Invoke("绑定结算预览返回按钮失败：" + Unwrap(exception).Message);
         }
+    }
+
+    /// <summary>
+    /// 只在这里引用 UnityEngine.Events 类型：无 UnityEngine 的程序集不会因反射预览入口而被 JIT 加载；
+    /// 测试环境找不到按钮时也不会执行到这里。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void HookSettlementPreviewReturnButton(object settlement, object eventValue)
+    {
+        if (eventValue is not UnityEngine.Events.UnityEvent unityEvent) return;
+
+        // 面板打开时游戏会把真实的 ReturnMenu 绑到同一个按钮；预览必须移除它，
+        // 否则点击返回会确认结算返回或切到 StartGameScene，影响当前对局。
+        try
+        {
+            MethodInfo? returnMenu = _settlementUiType?.GetMethod(
+                "ReturnMenu",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+            if (returnMenu != null)
+            {
+                UnityEngine.Events.UnityAction handler = (UnityEngine.Events.UnityAction)Delegate.CreateDelegate(
+                    typeof(UnityEngine.Events.UnityAction),
+                    settlement,
+                    returnMenu);
+                unityEvent.RemoveListener(handler);
+            }
+        }
+        catch (Exception exception)
+        {
+            // 游戏版本没有可移除的 ReturnMenu 时保留原有绑定，只追加关闭监听。
+            _warningLogger?.Invoke("结算预览未能接管原返回处理：" + Unwrap(exception).Message);
+        }
+
+        UnityEngine.Events.UnityAction close = null!;
+        close = () =>
+        {
+            try { unityEvent.RemoveListener(close); }
+            catch (Exception) { }
+            try
+            {
+                MethodInfo? closeSelf = _settlementUiType?.GetMethod(
+                    "CloseSelf",
+                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+                closeSelf?.Invoke(settlement, null);
+            }
+            catch (Exception exception)
+            {
+                _warningLogger?.Invoke("关闭愿望单分支的结算预览失败：" + Unwrap(exception).Message);
+            }
+        };
+        unityEvent.AddListener(close);
     }
 
     /// <summary>
@@ -1508,7 +1671,9 @@ internal sealed class CheatRuntimeBridge
                 "EVENT_LIBRARY_NOT_FOUND");
         }
 
-        object? group = FindRunEventGroup(library, groupId, session);
+        // 流程救援组只存在于 Session.Entry.flowConfig.eventGroups，必须在快照里写
+        // flowOverride=true；否则事件流程会回退到 library.groups 并异步置为 Faulted。
+        object? group = FindRunEventGroup(library, groupId, session, out bool flowOverride);
         if (group == null)
         {
             return CheatExecutionResult.Fail(
@@ -1563,7 +1728,8 @@ internal sealed class CheatRuntimeBridge
                 library,
                 group,
                 libraryId,
-                groupId);
+                groupId,
+                flowOverride);
         }
 
         // 手动模式：必须已在地图上选中一个真正的新版事件节点。
@@ -1607,15 +1773,16 @@ internal sealed class CheatRuntimeBridge
                           ?? throw new InvalidOperationException("无法创建事件节点快照。");
         SetMemberValue(snapshot, "libraryId", libraryId);
         SetMemberValue(snapshot, "groupId", groupId);
-        SetMemberValue(snapshot, "flowOverride", false);
+        SetMemberValue(snapshot, "flowOverride", flowOverride);
 
         GameObject? host = null;
+        Component? flow = null;
         try
         {
             SetMemberValue(nodeData, "runEventSnapshot", snapshot);
 
             host = new GameObject("QA 新版事件流程");
-            Component flow = host.AddComponent(flowType);
+            flow = host.AddComponent(flowType);
             if (!TrySetRunEventFlow(runtime, runModeType, flow))
             {
                 throw new InvalidOperationException("当前游戏版本不能写回事件流程实例。");
@@ -1641,6 +1808,9 @@ internal sealed class CheatRuntimeBridge
 
             if (!string.Equals(state, "Interactive", StringComparison.Ordinal))
             {
+                // 异步校验失败会把流程置为 Faulted；Faulted 仍被游戏视为 active，
+                // 必须先彻底清理，否则之后所有事件触发都会被“已有事件流程进行中”拒绝。
+                CleanupFailedRunEventFlow(flow, host, runtime, runModeType, nodeData, originalSnapshot);
                 return CheatExecutionResult.Fail(
                     "事件已启动，但流程状态为 " + state + "；请检查游戏内提示后重开一局。",
                     "RUN_EVENT_START_FAULTED",
@@ -1653,9 +1823,7 @@ internal sealed class CheatRuntimeBridge
         }
         catch
         {
-            if (host != null) UnityEngine.Object.Destroy(host);
-            TrySetRunEventFlow(runtime, runModeType, null);
-            TryRestoreNodeSnapshot(nodeData, originalSnapshot);
+            CleanupFailedRunEventFlow(flow, host, runtime, runModeType, nodeData, originalSnapshot);
             throw;
         }
     }
@@ -1673,7 +1841,8 @@ internal sealed class CheatRuntimeBridge
         object library,
         object group,
         string libraryId,
-        string groupId)
+        string groupId,
+        bool flowOverride)
     {
         if (!ForcedRunEventPatch.TryInstall(out string patchError))
         {
@@ -1724,7 +1893,7 @@ internal sealed class CheatRuntimeBridge
                           ?? throw new InvalidOperationException("无法创建事件节点快照。");
         SetMemberValue(snapshot, "libraryId", libraryId);
         SetMemberValue(snapshot, "groupId", groupId);
-        SetMemberValue(snapshot, "flowOverride", false);
+        SetMemberValue(snapshot, "flowOverride", flowOverride);
         SetMemberValue(synthetic, "runEventSnapshot", snapshot);
 
         int eventCount = CountRunEventGroupEvents(group);
@@ -1904,6 +2073,43 @@ internal sealed class CheatRuntimeBridge
         return true;
     }
 
+    /// <summary>
+    /// 手动开启事件流程失败时的统一清理：取消异步链路（释放地图冻结、还原节点 UI 与对话）、
+    /// 清空 Runtime 的 EventFlow、销毁临时宿主并恢复原始节点快照，确保之后还能再次触发。
+    /// </summary>
+    private static void CleanupFailedRunEventFlow(
+        object? flow,
+        GameObject? host,
+        object runtime,
+        Type runModeType,
+        object nodeData,
+        object? originalSnapshot)
+    {
+        if (flow != null)
+        {
+            try
+            {
+                FindMethod(flow.GetType(), "CancelFlow")?.Invoke(flow, null);
+            }
+            catch
+            {
+                // 取消失败时仍继续释放流程引用与宿主，避免 Faulted 流程卡住后续触发。
+            }
+        }
+
+        try
+        {
+            TrySetRunEventFlow(runtime, runModeType, null);
+        }
+        catch
+        {
+            // 写回失败不阻断节点快照恢复。
+        }
+
+        if (host != null) UnityEngine.Object.Destroy(host);
+        TryRestoreNodeSnapshot(nodeData, originalSnapshot);
+    }
+
     private static void TryRestoreNodeSnapshot(object nodeData, object? snapshot)
     {
         try
@@ -1978,7 +2184,8 @@ internal sealed class CheatRuntimeBridge
     {
         List<object> groups = new();
         if (session == null) return groups;
-        object? entry = GetMember(session, "Entry");
+        // 当前构建通过 Entry 属性暴露入口；旧构建只有 m_entry 字段，保留字段回退。
+        object? entry = GetMember(session, "Entry") ?? GetMember(session, "m_entry");
         object? flowConfig = entry == null ? null : GetMember(entry, "flowConfig");
         if (flowConfig == null || GetMember(flowConfig, "eventGroups") is not IEnumerable configuredGroups) return groups;
 
@@ -2027,8 +2234,13 @@ internal sealed class CheatRuntimeBridge
         }
     }
 
-    private static object? FindRunEventGroup(object library, string groupId, object? session)
+    private static object? FindRunEventGroup(
+        object library,
+        string groupId,
+        object? session,
+        out bool flowOverride)
     {
+        flowOverride = false;
         if (GetMember(library, "groups") is IEnumerable groups)
         {
             foreach (object? group in groups)
@@ -2044,6 +2256,7 @@ internal sealed class CheatRuntimeBridge
         {
             if (group != null && string.Equals(GetMember(group, "groupId") as string, groupId, StringComparison.Ordinal))
             {
+                flowOverride = true;
                 return group;
             }
         }
@@ -3902,7 +4115,16 @@ internal sealed class CheatRuntimeBridge
     {
         if (!EnemyIdsVisible && !EnemyBuffsVisible)
         {
-            InvalidateEnemyOverlayCache();
+            // Overlay 都关闭时缓存通常已经是空的；仅在有残留状态时清一次，
+            // 避免每帧无意义地清空三个列表并重置刷新计时。
+            if (_enemyOverlaySnapshots.Count > 0
+                || _enemyOverlayRefreshBuffer.Count > 0
+                || _enemyTargetRefreshBuffer.Count > 0
+                || _nextEnemyOverlayRefreshAt != 0f)
+            {
+                InvalidateEnemyOverlayCache();
+            }
+
             return;
         }
 
@@ -3992,6 +4214,12 @@ internal sealed class CheatRuntimeBridge
 
     public void DrawEnemyOverlays()
     {
+        // 所有 Overlay 都关闭时不要在每次 OnGUI Repaint 里取 Camera、初始化 GUIStyle 或遍历快照。
+        if (!EnemyIdsVisible && !EnemyBuffsVisible && !_spawnPointOverlayVisible && !_fieldCatapultDeleteMode)
+        {
+            return;
+        }
+
         if (Event.current == null || Event.current.type != EventType.Repaint) return;
         Camera camera = Camera.main;
         if (camera == null) return;
@@ -5763,10 +5991,15 @@ internal sealed class CheatRuntimeBridge
 
     private static Type? FindType(string fullName)
     {
+        if (TypeLookupCache.TryGetValue(fullName, out Type? cached)) return cached;
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
             Type? exact = assembly.GetType(fullName, false);
-            if (exact != null) return exact;
+            if (exact != null)
+            {
+                TypeLookupCache[fullName] = exact;
+                return exact;
+            }
         }
 
         if (fullName.Contains('.')) return null;
@@ -5775,12 +6008,20 @@ internal sealed class CheatRuntimeBridge
             try
             {
                 Type? match = assembly.GetTypes().FirstOrDefault(type => type.Name == fullName);
-                if (match != null) return match;
+                if (match != null)
+                {
+                    TypeLookupCache[fullName] = match;
+                    return match;
+                }
             }
             catch (ReflectionTypeLoadException exception)
             {
                 Type? match = exception.Types.FirstOrDefault(type => type?.Name == fullName);
-                if (match != null) return match;
+                if (match != null)
+                {
+                    TypeLookupCache[fullName] = match;
+                    return match;
+                }
             }
         }
 
@@ -5794,11 +6035,9 @@ internal sealed class CheatRuntimeBridge
     {
         try
         {
-            PropertyInfo? property = type.GetProperty("Instance", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy);
-            if (property != null) return property.GetValue(null, null);
-            FieldInfo? field = type.GetField("Instance", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy)
-                               ?? type.GetField("instance", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy);
-            return field?.GetValue(null);
+            MemberLookup lookup = SingletonLookups.GetOrAdd(type, static candidate => ResolveSingletonLookup(candidate));
+            if (lookup.Property != null) return lookup.Property.GetValue(null, null);
+            return lookup.Field?.GetValue(null);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is NullReferenceException)
         {
@@ -5812,39 +6051,34 @@ internal sealed class CheatRuntimeBridge
     {
         if (target == null) return null;
         Type type = target.GetType();
-        PropertyInfo? property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
-        if (property != null) return property.GetValue(target, null);
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-        for (Type? current = type; current != null; current = current.BaseType)
-        {
-            FieldInfo? field = current.GetField(name, flags);
-            if (field != null) return field.GetValue(target);
-        }
-        return null;
+        MemberLookup lookup = MemberLookups.GetOrAdd((type, name), static key => ResolveMemberLookup(key.Type, key.Name));
+        if (lookup.Property != null) return lookup.Property.GetValue(target, null);
+        return lookup.Field?.GetValue(target);
     }
 
     private static object? GetStaticMember(Type type, string name)
     {
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
-        PropertyInfo? property = type.GetProperty(name, flags);
-        if (property != null) return property.GetValue(null, null);
-        return type.GetField(name, flags)?.GetValue(null);
+        MemberLookup lookup = StaticMemberLookups.GetOrAdd(
+            (type, name),
+            static key => ResolveStaticMemberLookup(key.Type, key.Name));
+        if (lookup.Property != null) return lookup.Property.GetValue(null, null);
+        return lookup.Field?.GetValue(null);
     }
 
     private static void SetMemberValue(object target, string name, object value)
     {
         Type type = target.GetType();
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
-        PropertyInfo? property = type.GetProperty(name, flags);
-        if (property?.CanWrite == true)
+        MemberLookup lookup = SetMemberLookups.GetOrAdd(
+            (type, name),
+            static key => ResolveSetMemberLookup(key.Type, key.Name));
+        if (lookup.Property?.CanWrite == true)
         {
-            property.SetValue(target, value, null);
+            lookup.Property.SetValue(target, value, null);
             return;
         }
 
-        FieldInfo? field = type.GetField(name, flags);
-        if (field == null) throw new MissingMemberException(type.FullName, name);
-        field.SetValue(target, value);
+        if (lookup.Field == null) throw new MissingMemberException(type.FullName, name);
+        lookup.Field.SetValue(target, value);
     }
 
     private static IList CreateRuntimeList(Type itemType)
@@ -5854,13 +6088,56 @@ internal sealed class CheatRuntimeBridge
                        ?? throw new InvalidOperationException("无法创建运行时列表：" + listType.FullName));
     }
 
-    private static MethodInfo? FindMethod(Type? type, string name, params Type[] parameters) =>
-        type?.GetMethod(
-            name,
+    private static MethodInfo? FindMethod(Type? type, string name, params Type[] parameters)
+    {
+        if (type == null) return null;
+        MethodLookupKey key = new(type, name, parameters);
+        return MethodLookups.GetOrAdd(key, static lookup => lookup.Type.GetMethod(
+            lookup.Name,
             BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy,
             null,
-            parameters,
-            null);
+            lookup.Parameters,
+            null));
+    }
+
+    private static MemberLookup ResolveMemberLookup(Type type, string name)
+    {
+        PropertyInfo? property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
+        if (property != null) return new MemberLookup(property, null);
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        for (Type? current = type; current != null; current = current.BaseType)
+        {
+            FieldInfo? field = current.GetField(name, flags);
+            if (field != null) return new MemberLookup(null, field);
+        }
+
+        return MemberLookup.Empty;
+    }
+
+    private static MemberLookup ResolveStaticMemberLookup(Type type, string name)
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+        PropertyInfo? property = type.GetProperty(name, flags);
+        if (property != null) return new MemberLookup(property, null);
+        return new MemberLookup(null, type.GetField(name, flags));
+    }
+
+    private static MemberLookup ResolveSetMemberLookup(Type type, string name)
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
+        PropertyInfo? property = type.GetProperty(name, flags);
+        if (property?.CanWrite == true) return new MemberLookup(property, null);
+        return new MemberLookup(property, type.GetField(name, flags));
+    }
+
+    private static MemberLookup ResolveSingletonLookup(Type type)
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+        PropertyInfo? property = type.GetProperty("Instance", flags);
+        if (property != null) return new MemberLookup(property, null);
+        FieldInfo? field = type.GetField("Instance", flags) ?? type.GetField("instance", flags);
+        return new MemberLookup(null, field);
+    }
 
     private static object ParseEnum(Type type, string value, string displayName)
     {
@@ -8381,5 +8658,69 @@ internal sealed class CheatRuntimeBridge
         public string RuntimeId { get; set; } = string.Empty;
         public string TypeId { get; set; } = string.Empty;
         public int TypeValue { get; set; }
+    }
+
+    /// <summary>缓存一次反射查找结果；null 属性/字段表示该类型确实没有对应成员。</summary>
+    private sealed class MemberLookup
+    {
+        public static readonly MemberLookup Empty = new(null, null);
+
+        public MemberLookup(PropertyInfo? property, FieldInfo? field)
+        {
+            Property = property;
+            Field = field;
+        }
+
+        public PropertyInfo? Property { get; }
+        public FieldInfo? Field { get; }
+    }
+
+    /// <summary>FindMethod 缓存键包含声明类型、精确名称和参数类型；大小写不折叠。</summary>
+    private readonly struct MethodLookupKey : IEquatable<MethodLookupKey>
+    {
+        public MethodLookupKey(Type type, string name, Type[] parameters)
+        {
+            Type = type;
+            Name = name;
+            Parameters = parameters;
+        }
+
+        public Type Type { get; }
+        public string Name { get; }
+        public Type[] Parameters { get; }
+
+        public bool Equals(MethodLookupKey other)
+        {
+            if (!ReferenceEquals(Type, other.Type)
+                || !string.Equals(Name, other.Name, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(Parameters, other.Parameters)) return true;
+            if (Parameters.Length != other.Parameters.Length) return false;
+            for (int index = 0; index < Parameters.Length; index++)
+            {
+                if (!ReferenceEquals(Parameters[index], other.Parameters[index])) return false;
+            }
+
+            return true;
+        }
+
+        public override bool Equals(object? obj) => obj is MethodLookupKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = (Type.GetHashCode() * 397) ^ StringComparer.Ordinal.GetHashCode(Name);
+                for (int index = 0; index < Parameters.Length; index++)
+                {
+                    hash = (hash * 397) ^ (Parameters[index]?.GetHashCode() ?? 0);
+                }
+
+                return hash;
+            }
+        }
     }
 }

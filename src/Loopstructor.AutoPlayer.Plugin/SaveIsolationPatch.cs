@@ -17,6 +17,9 @@ internal static class SaveIsolationPatch
     private static MethodInfo? s_saveManagerGetter;
     private static MethodInfo? s_saveManagerGetPath;
     private static bool s_saveManagerResolutionFailed;
+    private static readonly RecursiveSaveWriteCache LegacySaveWriteCache = new(
+        () => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond,
+        TimeSpan.FromSeconds(30));
 
     public static bool Installed { get; private set; }
     public static bool Applied { get; private set; }
@@ -213,11 +216,16 @@ internal static class SaveIsolationPatch
         if (TryResolveSaveManagerFolder(out string resolvedLegacy))
         {
             legacyRoot = resolvedLegacy;
-            legacyWrite = SaveRootSelection.GetLegacyRunSaveWriteUtc(legacyRoot);
+            legacyWrite = LegacySaveWriteCache.GetLatestWriteUtc(
+                legacyRoot,
+                new Func<string, DateTime>(ScanLegacyRunSaveWriteUtc));
         }
 
         return SaveRootSelection.TryPick(hasFlow ? flowRoot : null, flowWrite, legacyRoot, legacyWrite, out saveRoot);
     }
+
+    private static DateTime ScanLegacyRunSaveWriteUtc(string legacyRoot) =>
+        SaveRootSelection.GetLegacyRunSaveWriteUtc(legacyRoot);
 
     /// <summary>旧的 SaveManager 存档目录；玩家模式也用于自动备份，解析失败时返回 false。</summary>
     private static bool TryResolveSaveManagerFolder(out string saveRoot)
@@ -279,5 +287,66 @@ internal static class SaveIsolationPatch
         string normalizedCandidate = Path.GetFullPath(candidate)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return normalizedCandidate.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>
+/// Caches the legacy SaveManager run-save mtime scan. Enumerating every Game_* file recursively is
+/// the most expensive part of the once-per-second save-root probe, while legacy save progress only
+/// changes while that format is still in use. The cache is keyed by the resolved root and expires
+/// after the TTL, so a root change (or a new legacy write) is picked up promptly without repeating
+/// the recursive scan on every Tick.
+/// </summary>
+internal sealed class RecursiveSaveWriteCache
+{
+    private readonly Func<long> _clockMs;
+    private readonly long _ttlMs;
+    private readonly object _sync = new();
+    private string _root = string.Empty;
+    private long _scannedAtMs;
+    private DateTime _latestWriteUtc = DateTime.MinValue;
+    private bool _hasValue;
+
+    public RecursiveSaveWriteCache(Func<long> clockMs, TimeSpan ttl)
+    {
+        _clockMs = clockMs ?? throw new ArgumentNullException(nameof(clockMs));
+        _ttlMs = Math.Max(0L, (long)ttl.TotalMilliseconds);
+    }
+
+    public DateTime GetLatestWriteUtc(string? root, Func<string, DateTime> scan)
+    {
+        if (string.IsNullOrWhiteSpace(root) || scan == null) return DateTime.MinValue;
+
+        string normalized;
+        try
+        {
+            normalized = Path.GetFullPath(root);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            normalized = root.Trim();
+        }
+
+        long now = _clockMs();
+        lock (_sync)
+        {
+            if (_hasValue &&
+                string.Equals(_root, normalized, StringComparison.OrdinalIgnoreCase) &&
+                now - _scannedAtMs < _ttlMs)
+            {
+                return _latestWriteUtc;
+            }
+        }
+
+        DateTime latest = scan(normalized);
+        lock (_sync)
+        {
+            _root = normalized;
+            _scannedAtMs = now;
+            _latestWriteUtc = latest;
+            _hasValue = true;
+        }
+
+        return latest;
     }
 }

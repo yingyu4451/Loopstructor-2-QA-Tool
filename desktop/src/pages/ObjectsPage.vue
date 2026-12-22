@@ -68,6 +68,19 @@ const filteredRows = computed(() => {
 })
 const hasVehicleFilters = computed(() =>
   locationFilter.value !== 'all' || Boolean(fetterFilter.value) || levelFilter.value > 0)
+const emptyState = computed(() => {
+  if (!store.connected) {
+    return { icon: Plug, title: '等待选择游戏', hint: '选择游戏后读取当前场景对象。' }
+  }
+  if (active.value === 'vehicles' && hasVehicleFilters.value) {
+    return { icon: Search, title: '没有匹配的战车', hint: '调整筛选条件。' }
+  }
+  return {
+    icon: active.value === 'vehicles' ? TrainFront : Bug,
+    title: active.value === 'vehicles' ? '还没有读取到战车' : '还没有读取到怪物',
+    hint: '点击右上角刷新读取当前场景。',
+  }
+})
 
 watch(selected, (row) => { if (row) syncEditor(row) })
 watch(vehicleFetterOptions, (options) => {
@@ -193,9 +206,9 @@ async function setEnchantment() {
         </button>
         <EmptyState
           v-if="filteredRows.length === 0"
-          :icon="!store.connected ? Plug : active === 'vehicles' ? (hasVehicleFilters ? Search : TrainFront) : Bug"
-          :title="!store.connected ? '等待选择游戏' : hasVehicleFilters ? '没有匹配的战车' : '还没有读取到对象'"
-          :hint="!store.connected ? '选择游戏后读取当前场景对象。' : hasVehicleFilters ? '调整筛选条件。' : '点击右上角刷新读取当前场景。'"
+          :icon="emptyState.icon"
+          :title="emptyState.title"
+          :hint="emptyState.hint"
         >
           <button v-if="!store.connected" class="btn btn-outline btn-sm button secondary compact" @click="store.setRoute('game')">去选择游戏</button>
         </EmptyState>

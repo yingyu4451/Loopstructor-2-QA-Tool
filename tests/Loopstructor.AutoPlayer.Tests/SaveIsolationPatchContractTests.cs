@@ -43,6 +43,26 @@ public sealed class SaveIsolationPatchContractTests
     }
 
     [Fact]
+    public void TryResolveRuntimeSaveFolder_UsesTheLegacyWriteScanCacheInsteadOfRecursingEverySecond()
+    {
+        using AssemblyDefinition plugin = Read("Loopstructor.AutoPlayer.Plugin.dll");
+        TypeDefinition patch = RequireType(plugin, PatchType);
+
+        Assert.Contains(
+            patch.Fields,
+            field => field.Name == "LegacySaveWriteCache"
+                     && field.FieldType.FullName == "Loopstructor.AutoPlayer.Plugin.RecursiveSaveWriteCache");
+
+        MethodDefinition resolve = RequireMethod(patch, "TryResolveRuntimeSaveFolder");
+        Assert.Contains(
+            Calls(resolve),
+            IsCall("Loopstructor.AutoPlayer.Plugin.RecursiveSaveWriteCache", "GetLatestWriteUtc"));
+        Assert.DoesNotContain(
+            Calls(resolve),
+            call => call.DeclaringType.FullName == "System.IO.Directory" && call.Name == "EnumerateFiles");
+    }
+
+    [Fact]
     public void SaveManagerContract_IsResolvedOnceAndCachedForLaterCalls()
     {
         using AssemblyDefinition plugin = Read("Loopstructor.AutoPlayer.Plugin.dll");
@@ -130,6 +150,12 @@ public sealed class SaveIsolationPatchContractTests
         Assert.True(pickCall > flowResolveCall && pickCall > legacyResolveCall, "两边都解析完再按写入时间挑选。");
         Assert.Contains(
             Calls(resolve),
+            IsCall("Loopstructor.AutoPlayer.Plugin.RecursiveSaveWriteCache", "GetLatestWriteUtc"));
+        Assert.Contains(
+            Calls(resolve),
+            IsCall(PatchType, "ScanLegacyRunSaveWriteUtc"));
+        Assert.Contains(
+            Calls(RequireMethod(RequireType(plugin, PatchType), "ScanLegacyRunSaveWriteUtc")),
             call => call.DeclaringType.FullName == "Loopstructor.AutoPlayer.Core.SaveRootSelection"
                     && call.Name == "GetLegacyRunSaveWriteUtc");
         Assert.Contains(
@@ -227,4 +253,3 @@ public sealed class SaveIsolationPatchContractTests
         return -1;
     }
 }
-

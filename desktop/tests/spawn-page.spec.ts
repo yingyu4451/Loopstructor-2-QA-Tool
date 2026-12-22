@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { mountWithTooltip } from './helpers/mount'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SpawnPage from '../src/pages/SpawnPage.vue'
 import { useAppStore } from '../src/stores/app'
 
@@ -38,6 +38,7 @@ async function openAttributes(wrapper: ReturnType<typeof mountPage>) {
 
 describe('spawn page draft and positions', () => {
   beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => vi.useRealTimers())
 
   it('starts without a default 0,0,0 spawn point', () => {
     const store = useAppStore()
@@ -120,7 +121,8 @@ describe('spawn page draft and positions', () => {
     }))
   })
 
-  it('shows the current spawn points in game and hides them on unmount', async () => {
+  it('debounces rapid coordinate edits into one final overlay update', async () => {
+    vi.useFakeTimers()
     const store = useAppStore()
     store.connected = true
     store.catalog = { enemies: [crawler] }
@@ -130,22 +132,79 @@ describe('spawn page draft and positions', () => {
     expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', { visible: true, points: [] }, false)
 
     await buttonByText(wrapper, '添加位置').trigger('click')
+    await vi.advanceTimersByTimeAsync(300)
+    command.mockClear()
+
     const coordinates = wrapper.findAll('.coordinate-row input')
     await coordinates[0].setValue('5')
     await coordinates[1].setValue('6')
     await coordinates[2].setValue('0')
-    await wrapper.vm.$nextTick()
-    expect(command).toHaveBeenCalledWith(
-      'cheat.setSpawnPointOverlay',
-      { visible: true, points: [{ x: 5, y: 6, z: 0 }] },
-      false,
-    )
+    await coordinates[2].setValue('7')
+
+    await vi.advanceTimersByTimeAsync(299)
+    expect(command).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(command).toHaveBeenCalledTimes(1)
+    expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', {
+      visible: true,
+      points: [{ x: 5, y: 6, z: 7 }],
+    }, false)
+    expect((coordinates[2].element as HTMLInputElement).value).toBe('7')
+    wrapper.unmount()
+  })
+
+  it('applies overlay visibility changes immediately and drops pending coordinate updates', async () => {
+    vi.useFakeTimers()
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const wrapper = mountPage()
+    await buttonByText(wrapper, '添加位置').trigger('click')
+    await vi.advanceTimersByTimeAsync(300)
+    const coordinates = wrapper.findAll('.coordinate-row input')
+    await coordinates[0].setValue('5')
+    await coordinates[1].setValue('6')
+    await coordinates[2].setValue('0')
+    command.mockClear()
 
     await wrapper.get('input[name="show-spawn-points"]').setValue(false)
-    await wrapper.vm.$nextTick()
+    expect(command).toHaveBeenCalledTimes(1)
     expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', { visible: false, points: [] }, false)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(command).toHaveBeenCalledTimes(1)
+
+    command.mockClear()
+    await wrapper.get('input[name="show-spawn-points"]').setValue(true)
+    expect(command).toHaveBeenCalledTimes(1)
+    expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', {
+      visible: true,
+      points: [{ x: 5, y: 6, z: 0 }],
+    }, false)
+    wrapper.unmount()
+  })
+
+  it('clears the pending overlay timer when the page unmounts', async () => {
+    vi.useFakeTimers()
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const wrapper = mountPage()
+    await buttonByText(wrapper, '添加位置').trigger('click')
+    await vi.advanceTimersByTimeAsync(300)
+    const coordinates = wrapper.findAll('.coordinate-row input')
+    await coordinates[0].setValue('5')
+    await coordinates[1].setValue('6')
+    await coordinates[2].setValue('0')
+    command.mockClear()
 
     wrapper.unmount()
     expect(command).toHaveBeenCalledWith('cheat.setSpawnPointOverlay', { visible: false }, false)
+    command.mockClear()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(command).not.toHaveBeenCalled()
   })
 })

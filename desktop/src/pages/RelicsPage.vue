@@ -47,7 +47,7 @@ onBeforeUnmount(() => { if (pollTimer) window.clearInterval(pollTimer) })
     </header>
     <div class="search-row">
       <label class="input input-bordered search-box"><Search :size="17" /><input v-model="search" name="relic-search" autocomplete="off" aria-label="搜索遗物" placeholder="搜索遗物中文名或枚举…" /></label>
-      <CatalogPoolSwitch />
+      <CatalogPoolSwitch :disabled="store.writeLocked" />
     </div>
     <VirtualCatalogGrid :items="items" :selected-ids="ownedIds" :disabled="store.writeLocked || !store.connected" :search-term="search" @invoke="toggle" />
     <footer class="relic-footer">
@@ -57,4 +57,3 @@ onBeforeUnmount(() => { if (pollTimer) window.clearInterval(pollTimer) })
     </footer>
   </div>
 </template>
-

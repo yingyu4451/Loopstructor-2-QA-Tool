@@ -270,6 +270,10 @@ internal sealed class EditorCheatRuntime : IDisposable
 
     private void ResetEditorEffects()
     {
+        // 与 Player 的 CheatController.SetEnabled(false) 对齐：关闭作弊后 Tick 会直接返回，
+        // 必须在这里取消批处理任务，否则它们会永远停留在 running，查询状态也无法结束。
+        m_bridge.CancelGrantAllRelics("Editor 运行控制已停用，一键获取所有遗物任务已取消。");
+        m_bridge.CancelRemoveAllRelics("Editor 运行控制已停用，删除所有遗物任务已取消。");
         m_bridge.ResetTransientFeatures();
         MapSkipPatch.Reset();
         m_hotkeysEnabled = false;

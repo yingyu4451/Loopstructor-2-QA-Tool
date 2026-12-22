@@ -80,6 +80,27 @@ public sealed class EditorBridgeRegistryTests
         Assert.Contains("状态身份", result.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SameEditorInstance_BecomesTrustedAgainAfterHeartbeatExpiresAndReregistration()
+    {
+        using TemporaryDirectory temporary = new();
+        string instancesRoot = Path.Combine(temporary.Root, "editor-instances");
+        Directory.CreateDirectory(instancesRoot);
+        WriteInstance(instancesRoot, "editor-4321.json", DateTime.UtcNow.AddSeconds(-30), "stale-token-value-stale-token-value");
+        EditorBridgeRegistry registry = new(instancesRoot, TimeSpan.FromSeconds(10));
+
+        Assert.False(registry.TryGetTrusted("editor-4321", out _, out string error));
+        Assert.NotEmpty(error);
+
+        // 域重载后同一 Unity PID 会重新登记 editor-<pid>；保留选择的 Host 在下次轮询即可重新信任它。
+        WriteInstance(instancesRoot, "editor-4321.json", DateTime.UtcNow, "fresh-token-value-fresh-token-value");
+
+        Assert.True(registry.TryGetTrusted("editor-4321", out TrustedEditorBridgeInstance trusted, out error));
+        Assert.Equal("editor-4321", trusted.InstanceId);
+        Assert.Equal("fresh-token-value-fresh-token-value", trusted.Token);
+        Assert.Empty(error);
+    }
+
     private static void WriteInstance(string root, string fileName, DateTime seenAt, string token)
     {
         File.WriteAllText(Path.Combine(root, fileName), JsonConvert.SerializeObject(new

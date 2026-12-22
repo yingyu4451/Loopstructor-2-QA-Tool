@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -14,6 +16,17 @@ namespace Loopstructor.AutoPlayer.Plugin;
 internal sealed class RuntimeBridge
 {
     private const double SlowCommandThresholdMs = 33.0;
+    private static readonly RuntimeTypeNameCache TypeNameCache = new(
+        ResolveTypeAcrossAssemblies,
+        () => DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond,
+        (long)TimeSpan.FromSeconds(2).TotalMilliseconds);
+    private static readonly object HudStageContractSync = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo> LabelTextPropertyCache = new();
+    private static HudStageMembers? s_hudStageMembers;
+    private static readonly object MapProgressContractSync = new();
+    private static readonly ConcurrentDictionary<Type, PositionYMembers> PositionYMemberCache = new();
+    private static MapSpawnerMembers? s_mapSpawnerMembers;
+    private static MapUiMembers? s_mapUiMembers;
     private readonly Dictionary<string, MethodInfo> _commands = new(StringComparer.OrdinalIgnoreCase);
     private readonly LiveEnemyThreatReader _liveEnemyThreatReader = new();
     private Type? _resultType;
@@ -423,41 +436,28 @@ internal sealed class RuntimeBridge
         layer = -1;
         try
         {
-            Type? spawnerType = FindType("MetroTD.RoomSystem.RoomMapSpawner");
-            PropertyInfo? spawnerInstanceProperty = spawnerType?.GetProperty(
-                "Instance",
-                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
-            object? spawner = spawnerInstanceProperty?.GetValue(null, null);
-            PropertyInfo? stageProperty = spawnerType?.GetProperty(
-                "CurrentStage",
-                BindingFlags.Public | BindingFlags.Instance);
-            if (spawner == null || stageProperty?.GetValue(spawner, null) is not int currentStage)
+            MapSpawnerMembers? spawnerMembers = TryEnsureMapSpawnerMembers();
+            object? spawner = spawnerMembers?.Instance.GetValue(null, null);
+            if (spawner == null ||
+                spawnerMembers!.CurrentStage.GetValue(spawner, null) is not int currentStage)
             {
                 return false;
             }
 
             stage = currentStage;
-            Type? mapType = FindType("MetroTD.RoomSystem.RoomMapUI");
-            PropertyInfo? mapInstanceProperty = mapType?.GetProperty(
-                "Instance",
-                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
-            object? map = mapInstanceProperty?.GetValue(null, null);
-            FieldInfo? pathField = mapType?.GetField(
-                "path",
-                BindingFlags.Public | BindingFlags.Instance);
-            if (map != null && pathField?.GetValue(map) is IList path && path.Count > 0)
+            MapUiMembers? mapMembers = TryEnsureMapUiMembers();
+            object? map = mapMembers?.Instance.GetValue(null, null);
+            if (map != null && mapMembers!.Path.GetValue(map) is IList path && path.Count > 0)
             {
                 object? position = path[path.Count - 1];
-                PropertyInfo? yProperty = position?.GetType().GetProperty(
-                    "y",
-                    BindingFlags.Public | BindingFlags.Instance);
-                FieldInfo? yField = position?.GetType().GetField(
-                    "y",
-                    BindingFlags.Public | BindingFlags.Instance);
-                object? y = yProperty?.GetValue(position, null) ?? yField?.GetValue(position);
-                if (y != null)
+                if (position != null)
                 {
-                    layer = Convert.ToInt32(y);
+                    PositionYMembers yMembers = ResolvePositionYMembers(position.GetType());
+                    object? y = yMembers.Property?.GetValue(position, null) ?? yMembers.Field?.GetValue(position);
+                    if (y != null)
+                    {
+                        layer = Convert.ToInt32(y);
+                    }
                 }
             }
 
@@ -502,20 +502,16 @@ internal sealed class RuntimeBridge
         level = -1;
         try
         {
-            Type? panelType = FindType("MetroTD.UISystem.MultiFunBtn");
-            object? panel = panelType?
-                .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?
-                .GetValue(null, null);
+            HudStageMembers? members = TryEnsureHudStageMembers();
+            if (members == null) return false;
+
+            object? panel = members.Instance.GetValue(null, null);
             if (panel == null) return false;
 
-            object? label = panelType!
-                .GetField("m_roomText", BindingFlags.NonPublic | BindingFlags.Instance)?
-                .GetValue(panel);
+            object? label = members.RoomText.GetValue(panel);
             if (label == null) return false;
 
-            string? text = label.GetType()
-                .GetProperty("text", BindingFlags.Public | BindingFlags.Instance)?
-                .GetValue(label) as string;
+            string? text = ResolveLabelTextProperty(label.GetType())?.GetValue(label) as string;
             if (string.IsNullOrWhiteSpace(text)) return false;
 
             Match match = StageLabelPattern.Match(text);
@@ -581,13 +577,11 @@ internal sealed class RuntimeBridge
         int step = 10;
         try
         {
-            Type? spawnerType = FindType("MetroTD.RoomSystem.RoomMapSpawner");
-            object? spawner = spawnerType?
-                .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?
-                .GetValue(null, null);
-            if (spawner != null && spawnerType!
-                    .GetProperty("StageStep", BindingFlags.Public | BindingFlags.Instance)?
-                    .GetValue(spawner, null) is int configured && configured > 0)
+            MapSpawnerMembers? spawnerMembers = TryEnsureMapSpawnerMembers();
+            object? spawner = spawnerMembers?.Instance.GetValue(null, null);
+            if (spawner != null &&
+                spawnerMembers!.StageStep?.GetValue(spawner, null) is int configured &&
+                configured > 0)
             {
                 step = configured;
             }
@@ -956,7 +950,9 @@ internal sealed class RuntimeBridge
         }
     }
 
-    private static Type? FindType(string fullName)
+    private static Type? FindType(string fullName) => TypeNameCache.Resolve(fullName);
+
+    private static Type? ResolveTypeAcrossAssemblies(string fullName)
     {
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
@@ -968,6 +964,161 @@ internal sealed class RuntimeBridge
         }
 
         return null;
+    }
+
+    private static HudStageMembers? TryEnsureHudStageMembers()
+    {
+        HudStageMembers? cached = Volatile.Read(ref s_hudStageMembers);
+        if (cached != null) return cached;
+
+        lock (HudStageContractSync)
+        {
+            if (s_hudStageMembers != null) return s_hudStageMembers;
+
+            Type? panelType = FindType("MetroTD.UISystem.MultiFunBtn");
+            PropertyInfo? instance = panelType?.GetProperty(
+                "Instance",
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            FieldInfo? roomText = panelType?.GetField(
+                "m_roomText",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            if (instance == null || roomText == null) return null;
+
+            HudStageMembers members = new(instance, roomText);
+            Volatile.Write(ref s_hudStageMembers, members);
+            return members;
+        }
+    }
+
+    private static PropertyInfo? ResolveLabelTextProperty(Type labelType)
+    {
+        if (LabelTextPropertyCache.TryGetValue(labelType, out PropertyInfo? cached)) return cached;
+
+        PropertyInfo? property = labelType.GetProperty(
+            "text",
+            BindingFlags.Public | BindingFlags.Instance);
+        if (property != null) LabelTextPropertyCache[labelType] = property;
+        return property;
+    }
+
+    private static MapSpawnerMembers? TryEnsureMapSpawnerMembers()
+    {
+        MapSpawnerMembers? cached = Volatile.Read(ref s_mapSpawnerMembers);
+        if (cached != null) return cached;
+
+        lock (MapProgressContractSync)
+        {
+            if (s_mapSpawnerMembers != null) return s_mapSpawnerMembers;
+
+            Type? spawnerType = FindType("MetroTD.RoomSystem.RoomMapSpawner");
+            if (spawnerType == null) return null;
+            PropertyInfo? instance = spawnerType.GetProperty(
+                "Instance",
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            PropertyInfo? currentStage = spawnerType.GetProperty(
+                "CurrentStage",
+                BindingFlags.Public | BindingFlags.Instance);
+            if (instance == null || currentStage == null) return null;
+            PropertyInfo? stageStep = spawnerType.GetProperty(
+                "StageStep",
+                BindingFlags.Public | BindingFlags.Instance);
+
+            MapSpawnerMembers members = new(instance, currentStage, stageStep);
+            Volatile.Write(ref s_mapSpawnerMembers, members);
+            return members;
+        }
+    }
+
+    private static MapUiMembers? TryEnsureMapUiMembers()
+    {
+        MapUiMembers? cached = Volatile.Read(ref s_mapUiMembers);
+        if (cached != null) return cached;
+
+        lock (MapProgressContractSync)
+        {
+            if (s_mapUiMembers != null) return s_mapUiMembers;
+
+            Type? mapType = FindType("MetroTD.RoomSystem.RoomMapUI");
+            if (mapType == null) return null;
+            PropertyInfo? instance = mapType.GetProperty(
+                "Instance",
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            FieldInfo? path = mapType.GetField(
+                "path",
+                BindingFlags.Public | BindingFlags.Instance);
+            if (instance == null || path == null) return null;
+
+            MapUiMembers members = new(instance, path);
+            Volatile.Write(ref s_mapUiMembers, members);
+            return members;
+        }
+    }
+
+    private static PositionYMembers ResolvePositionYMembers(Type positionType)
+    {
+        if (PositionYMemberCache.TryGetValue(positionType, out PositionYMembers? cached)) return cached;
+
+        PropertyInfo? property = positionType.GetProperty(
+            "y",
+            BindingFlags.Public | BindingFlags.Instance);
+        FieldInfo? field = positionType.GetField(
+            "y",
+            BindingFlags.Public | BindingFlags.Instance);
+        PositionYMembers members = new(property, field);
+        return PositionYMemberCache.GetOrAdd(positionType, members);
+    }
+
+    private sealed class HudStageMembers
+    {
+        public HudStageMembers(PropertyInfo instance, FieldInfo roomText)
+        {
+            Instance = instance;
+            RoomText = roomText;
+        }
+
+        public PropertyInfo Instance { get; }
+        public FieldInfo RoomText { get; }
+    }
+
+    private sealed class MapSpawnerMembers
+    {
+        public MapSpawnerMembers(
+            PropertyInfo instance,
+            PropertyInfo currentStage,
+            PropertyInfo? stageStep)
+        {
+            Instance = instance;
+            CurrentStage = currentStage;
+            StageStep = stageStep;
+        }
+
+        public PropertyInfo Instance { get; }
+        public PropertyInfo CurrentStage { get; }
+        public PropertyInfo? StageStep { get; }
+    }
+
+    private sealed class MapUiMembers
+    {
+        public MapUiMembers(PropertyInfo instance, FieldInfo path)
+        {
+            Instance = instance;
+            Path = path;
+        }
+
+        public PropertyInfo Instance { get; }
+        public FieldInfo Path { get; }
+    }
+
+    private sealed class PositionYMembers
+    {
+        public PositionYMembers(PropertyInfo? property, FieldInfo? field)
+        {
+            Property = property;
+            Field = field;
+        }
+
+        public PropertyInfo? Property { get; }
+        public FieldInfo? Field { get; }
     }
 
     private static Exception Unwrap(Exception exception) =>
@@ -1103,4 +1254,55 @@ internal sealed class RuntimeBridge
         suggestion = "请确认当前游戏版本包含所需的 GuiGameAutomation.Runtime 契约。",
         data = new { state = new { } }
     });
+}
+
+/// <summary>
+/// Process-wide cache for game type lookups by full name. Successful lookups are permanent
+/// (types never disappear from a loaded assembly); misses are remembered for a short TTL so a
+/// type from an assembly loaded later is still discovered without repeating the full
+/// AppDomain assembly scan on every frame/second.
+/// </summary>
+internal sealed class RuntimeTypeNameCache
+{
+    private sealed class Entry
+    {
+        public Type? Type;
+        public long RetryAtMs;
+    }
+
+    private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly Func<string, Type?> _resolve;
+    private readonly Func<long> _clockMs;
+    private readonly long _missingRetryMs;
+
+    public RuntimeTypeNameCache(
+        Func<string, Type?> resolve,
+        Func<long> clockMs,
+        long missingRetryMilliseconds)
+    {
+        _resolve = resolve ?? throw new ArgumentNullException(nameof(resolve));
+        _clockMs = clockMs ?? throw new ArgumentNullException(nameof(clockMs));
+        _missingRetryMs = Math.Max(0L, missingRetryMilliseconds);
+    }
+
+    public Type? Resolve(string fullName)
+    {
+        if (string.IsNullOrEmpty(fullName)) return null;
+
+        if (_entries.TryGetValue(fullName, out Entry? cached))
+        {
+            if (cached.Type != null) return cached.Type;
+            if (_clockMs() < cached.RetryAtMs) return null;
+        }
+
+        Type? resolved = _resolve(fullName);
+        Entry entry = new() { Type = resolved };
+        if (resolved == null)
+        {
+            entry.RetryAtMs = _clockMs() + _missingRetryMs;
+        }
+
+        _entries[fullName] = entry;
+        return resolved;
+    }
 }

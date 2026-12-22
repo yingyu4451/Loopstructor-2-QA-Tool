@@ -68,8 +68,6 @@ public sealed class WishPanelContractTests
         Assert.Contains("OpenSelf", LoadedStrings(openSelf));
         Assert.Contains("IsOpen", LoadedStrings(RequireMethod(bridge, "IsWishPanelOpen")));
         Assert.Contains("m_continueToSettlement", LoadedStrings(bindClose));
-        Assert.Contains("SettlementWin", LoadedStrings(RequireMethod(bridge, "ContinueWishPanelAfterClose")));
-        Assert.Contains("SettlementLose", LoadedStrings(RequireMethod(bridge, "ContinueWishPanelAfterClose")));
         Assert.Contains("ShowFlowSettlement", LoadedStrings(RequireMethod(bridge, "ContinueWishPanelAfterClose")));
         Assert.Contains(Calls(open), IsCall(BridgeType, "TryOpenWishPanelViaManager"));
         Assert.Contains(Calls(open), IsCall(BridgeType, "BindWishPanelCloseAction"));
@@ -81,6 +79,40 @@ public sealed class WishPanelContractTests
             "Loopstructor.AutoPlayer.Plugin",
             "CheatRuntimeBridge.cs"));
         Assert.Contains("string.Equals(method.Name, \"OpenUI\"", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Bridge_WishPreviewNeverCallsProductionSettlementEntries()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition continueAfterClose = RequireMethod(bridge, "ContinueWishPanelAfterClose");
+        MethodDefinition preview = RequireMethod(bridge, "TryShowClassicSettlementPreview");
+        MethodDefinition hookReturn = RequireMethod(bridge, "HookSettlementPreviewReturn");
+        MethodDefinition hookReturnButton = RequireMethod(bridge, "HookSettlementPreviewReturnButton");
+
+        foreach (MethodDefinition method in new[] { continueAfterClose, preview })
+        {
+            Assert.DoesNotContain("SettlementWin", LoadedStrings(method));
+            Assert.DoesNotContain("SettlementLose", LoadedStrings(method));
+            Assert.DoesNotContain(
+                Calls(method),
+                call => call.Name is "SettlementWin" or "SettlementLose");
+        }
+
+        // 胜利/失败预览必须直接走 ShowResult，跳过 SaveLegacyResultAsync / TryAutoSendResultOnce。
+        Assert.Contains("ShowResult", LoadedStrings(preview));
+        Assert.Contains("AutoSpawnTotalData", LoadedStrings(preview));
+        Assert.Contains(Calls(continueAfterClose), IsCall(BridgeType, "TryShowClassicSettlementPreview"));
+        Assert.Contains(Calls(continueAfterClose), IsCall(BridgeType, "HookSettlementPreviewReturn"));
+
+        // 预览返回按钮必须移除游戏自己的 ReturnMenu，只关闭面板，不确认结算或切换场景。
+        Assert.Contains(Calls(hookReturn), IsCall(BridgeType, "HookSettlementPreviewReturnButton"));
+        Assert.Contains("ReturnMenu", LoadedStrings(hookReturnButton));
+        // CloseSelf 在关闭回调的闭包方法里（编译器生成嵌套类型）。
+        Assert.Contains("CloseSelf", StringsIncludingNested(bridge));
+        Assert.Contains(Calls(hookReturnButton), call => call.Name == "RemoveListener");
+        Assert.Contains(Calls(hookReturnButton), call => call.Name == "AddListener");
     }
 
     [Fact]
@@ -120,6 +152,12 @@ public sealed class WishPanelContractTests
             .Where(instruction => instruction.OpCode.Code == Code.Ldstr)
             .Select(instruction => instruction.Operand)
             .OfType<string>();
+
+    private static IEnumerable<string> StringsIncludingNested(TypeDefinition type) =>
+        type.Methods
+            .Where(method => method.HasBody)
+            .SelectMany(LoadedStrings)
+            .Concat(type.NestedTypes.SelectMany(StringsIncludingNested));
 
     private static Predicate<MethodReference> IsCall(string declaringType, string methodName) =>
         call => call.DeclaringType.FullName == declaringType && call.Name == methodName;

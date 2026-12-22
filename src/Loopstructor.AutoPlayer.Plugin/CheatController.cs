@@ -35,7 +35,11 @@ internal sealed class CheatController : IDisposable
         _activation = activation;
         _log = log;
         _baseContractAccepted = baseContractAccepted;
-        _runtime.Initialize(_activation.ArtifactRoot, message => _log.LogDebug(message));
+        // 兼容性检查失败时不得安装任何运行时补丁：游戏进程必须保持未修改状态。
+        _runtime.Initialize(
+            _activation.ArtifactRoot,
+            message => _log.LogDebug(message),
+            _baseContractAccepted);
         _runtime.NativeCommandInvoker = (command, arguments) =>
             _autoPlay.InvokeNativeCommand(command, arguments);
         _sceneHandle = SceneManager.GetActiveScene().handle;
@@ -129,7 +133,10 @@ internal sealed class CheatController : IDisposable
             return blocked;
         }
 
-        bool mutationAttempt = Enabled && CheatCommands.IsMutationCommand(command);
+        bool mutationAttempt = Enabled && CheatCommands.IsTaintableMutation(
+            command,
+            arguments,
+            _runtime.TimeSpeedOverrideActive);
         if (mutationAttempt && !_activation.TryMarkCheatProfileTainted(requestId, command, out string markerError))
         {
             CheatExecutionResult blocked = CheatExecutionResult.Fail(

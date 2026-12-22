@@ -85,26 +85,23 @@ public sealed class RewardSettlementFrameIsolationContractTests
         Instruction[] instructions = observeScene.Body.Instructions.ToArray();
 
         int getHandle = FindCall(instructions, "UnityEngine.SceneManagement.Scene", "get_handle");
-        int compareName = FindCall(instructions, "System.String", "Equals", getHandle + 1);
+        int firstHandleRead = FindField(instructions, Code.Ldfld, "_sceneHandle", getHandle + 1);
+        int compareName = FindCall(instructions, "System.String", "Equals", firstHandleRead + 1);
+        Assert.True(getHandle >= 0 && firstHandleRead > getHandle,
+            "ObserveActiveScene must compare the active scene handle before reading Scene.name.");
+        Assert.True(compareName > firstHandleRead,
+            "Scene.name may only be read after the unchanged-handle path has returned.");
+        int handleOnlyReturn = FindCode(instructions, Code.Ret, firstHandleRead + 1, compareName);
+        Assert.True(handleOnlyReturn > firstHandleRead && handleOnlyReturn < compareName,
+            "An unchanged scene handle must return without reading Scene.name or running cleanup.");
+
+        int secondHandleRead = FindField(instructions, Code.Ldfld, "_sceneHandle", compareName + 1);
         int sceneHandleStore = FindField(instructions, Code.Stfld, "_sceneHandle", compareName + 1);
-        int storedHandleRead = FindField(instructions, Code.Ldfld, "_sceneHandle", compareName + 1);
-        int handleEquality = FindCode(instructions, Code.Ceq, storedHandleRead + 1, sceneHandleStore);
-        int mismatchCleanupBranch = handleEquality >= 0
-            ? FindInstruction(
-                instructions,
-                handleEquality + 1,
-                sceneHandleStore,
-                instruction => instruction.OpCode.Code is Code.Brfalse or Code.Brfalse_S)
-            : FindInstruction(
-                instructions,
-                storedHandleRead + 1,
-                sceneHandleStore,
-                instruction => instruction.OpCode.Code is Code.Bne_Un or Code.Bne_Un_S);
-        Assert.True(getHandle >= 0 && getHandle < compareName);
-        Assert.True(compareName < storedHandleRead && storedHandleRead < mismatchCleanupBranch);
-        Assert.True(mismatchCleanupBranch < sceneHandleStore);
-        Instruction cleanupTarget = Assert.IsType<Instruction>(instructions[mismatchCleanupBranch].Operand);
-        Assert.True(IsReachable(instructions, cleanupTarget, instructions[sceneHandleStore]));
+        Assert.True(secondHandleRead > compareName && sceneHandleStore > secondHandleRead,
+            "The name fallback must still compare the handle so a same-named scene with a new handle runs cleanup.");
+        int sameNameReturn = FindCode(instructions, Code.Ret, secondHandleRead + 1, sceneHandleStore);
+        Assert.True(sameNameReturn > secondHandleRead && sameNameReturn < sceneHandleStore,
+            "An unchanged name and handle must return before cleanup.");
 
         Assert.True(FindCall(instructions, SelectionGuardType, "Reset", sceneHandleStore + 1) > sceneHandleStore);
         Assert.True(FindCall(instructions, ObjectGuardType, "Reset", sceneHandleStore + 1) > sceneHandleStore);

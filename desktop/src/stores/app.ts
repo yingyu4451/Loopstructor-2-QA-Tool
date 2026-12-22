@@ -104,6 +104,7 @@ export const useAppStore = defineStore('app', {
       this.snapshot = snapshot
       this.connected = snapshot.connection.trusted
       if (!snapshot.connection.trusted) {
+        this.cheatState = undefined
         this.gameLanguages = []
         this.gameLanguage = undefined
         this.gameLanguageError = ''

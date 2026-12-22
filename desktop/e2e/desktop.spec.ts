@@ -332,7 +332,14 @@ test('installs, authenticates, and disconnects the Unity Editor bridge', async (
     clearInterval(heartbeat)
     rmSync(instancePath, { force: true })
     await expect.poll(async () => (await page.evaluate(() => window.loopstructorDesktop.getSnapshot())).connection.trusted).toBe(false)
-    await expect(page.locator('.titlebar-status')).toContainText('Unity Editor 连接已断开', { timeout: 15_000 })
+    // 编译/域重载期间保留当前选择并等待重连，而不是把目标清掉。
+    await expect(page.locator('.titlebar-status')).toContainText('等待 Unity Editor Bridge', { timeout: 15_000 })
+    writeHeartbeat()
+    await expect.poll(
+      async () => (await page.evaluate(() => window.loopstructorDesktop.getSnapshot())).connection.trusted,
+      { timeout: 10_000 },
+    ).toBe(true)
+    await expect(page.locator('.titlebar-status')).toContainText('Unity Editor Play Mode 已安全连接')
   } finally {
     clearInterval(heartbeat)
     await app.close()

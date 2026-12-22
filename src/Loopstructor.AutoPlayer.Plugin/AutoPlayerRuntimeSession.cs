@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using Loopstructor.AutoPlayer.Core;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,6 +18,8 @@ namespace Loopstructor.AutoPlayer.Plugin;
 internal sealed class AutoPlayerRuntimeSession : IDisposable
 {
     private const string HostObjectName = "Loopstructor.AutoPlayer.Runtime";
+    private const float StatusPollIntervalSeconds = 5f;
+    private const float FrameStatsOnlyStatusWriteSeconds = 20f;
     private static readonly object SessionSync = new();
     private static AutoPlayerRuntimeSession? _current;
     private static string _startupFailure = string.Empty;
@@ -31,6 +35,7 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
     private string _statusPath = string.Empty;
     private string _lastStatusPayload = string.Empty;
     private float _nextStatusWriteAt;
+    private readonly StatusWriteGate _statusWriteGate = new(FrameStatsOnlyStatusWriteSeconds);
     private bool _eventsAttached;
     private GameErrorLog? _gameErrorLog;
     private bool _quitting;
@@ -176,7 +181,7 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
         if (!_activation.IsPlayerMode)
         {
             WriteStatus(force: true);
-            _nextStatusWriteAt = Time.realtimeSinceStartup + 5f;
+            _nextStatusWriteAt = Time.realtimeSinceStartup + StatusPollIntervalSeconds;
         }
         _logger.LogInfo(
             $"{PluginInfo.Name} {PluginInfo.Version} 已通过{ActivationSourceLabel(_activation.Source)}激活，当前处于待命模式。");
@@ -281,7 +286,7 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
             && _controller != null
             && Time.realtimeSinceStartup >= _nextStatusWriteAt)
         {
-            _nextStatusWriteAt = Time.realtimeSinceStartup + 5f;
+            _nextStatusWriteAt = Time.realtimeSinceStartup + StatusPollIntervalSeconds;
             WriteStatus();
         }
     }
@@ -422,7 +427,11 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
         if (_controller == null || string.IsNullOrWhiteSpace(_statusPath)) return;
         try
         {
-            string payload = JsonConvert.SerializeObject(_controller.Snapshot(), Formatting.Indented);
+            AutoPlayerStatus snapshot = _controller.Snapshot();
+            string significantState = AutoPlayerStatusSignature.Build(snapshot);
+            if (!_statusWriteGate.ShouldWrite(significantState, Time.realtimeSinceStartup, force)) return;
+
+            string payload = JsonConvert.SerializeObject(snapshot, Formatting.Indented);
             if (!force && string.Equals(payload, _lastStatusPayload, StringComparison.Ordinal)) return;
             EvidenceRecorder.AtomicWrite(_statusPath, payload);
             _lastStatusPayload = payload;
@@ -439,6 +448,144 @@ internal sealed class AutoPlayerRuntimeSession : IDisposable
             : string.Equals(source, "ticket", StringComparison.OrdinalIgnoreCase)
                 ? "启动票据"
                 : source;
+}
+
+/// <summary>
+/// Throttles status.json rewrites. A meaningful state change writes at the next status poll
+/// (5 s, same freshness as the QA control channel); changes that only touch frame telemetry are
+/// written at most once every <c>frameStatsOnlyIntervalSeconds</c>.
+/// </summary>
+internal sealed class StatusWriteGate
+{
+    private readonly float _frameStatsOnlyIntervalSeconds;
+    private string _lastSignificantState = string.Empty;
+    private float _lastWriteAt;
+    private bool _hasWritten;
+
+    public StatusWriteGate(float frameStatsOnlyIntervalSeconds)
+    {
+        _frameStatsOnlyIntervalSeconds = Math.Max(0f, frameStatsOnlyIntervalSeconds);
+    }
+
+    public bool ShouldWrite(string significantState, float nowSeconds, bool force)
+    {
+        string state = significantState ?? string.Empty;
+        if (force)
+        {
+            _lastSignificantState = state;
+            _lastWriteAt = nowSeconds;
+            _hasWritten = true;
+            return true;
+        }
+
+        bool significantChanged =
+            !_hasWritten ||
+            !string.Equals(_lastSignificantState, state, StringComparison.Ordinal);
+        bool periodicDue =
+            !_hasWritten ||
+            nowSeconds - _lastWriteAt >= _frameStatsOnlyIntervalSeconds;
+        if (!significantChanged && !periodicDue) return false;
+
+        _lastSignificantState = state;
+        _lastWriteAt = nowSeconds;
+        _hasWritten = true;
+        return true;
+    }
+}
+
+/// <summary>
+/// Builds the stable part of an AutoPlayerStatus snapshot. High-frequency telemetry (FPS/frame
+/// samples, per-command timings, last action time) and per-action timeline entries are excluded
+/// so a steady run does not rewrite status.json every 5 seconds; run state, stage, errors,
+/// chapter/wave progress and meaningful timeline events still change the signature immediately.
+/// </summary>
+internal static class AutoPlayerStatusSignature
+{
+    private static readonly HashSet<string> HighFrequencyTimelineKinds = new(StringComparer.Ordinal)
+    {
+        "action",
+        "battle-action",
+        "pending",
+        "battle-pending",
+        "defense-read",
+        "observation"
+    };
+
+    public static string Build(AutoPlayerStatus status)
+    {
+        TimelineEvent? lastSignificant = null;
+        int significantTimelineCount = 0;
+        if (status.Timeline != null)
+        {
+            for (int index = 0; index < status.Timeline.Count; index++)
+            {
+                TimelineEvent? item = status.Timeline[index];
+                if (item == null || HighFrequencyTimelineKinds.Contains(item.Kind ?? string.Empty)) continue;
+                significantTimelineCount++;
+                lastSignificant = item;
+            }
+        }
+
+        return JsonConvert.SerializeObject(new
+        {
+            status.ProtocolVersion,
+            status.PluginVersion,
+            status.ActivationMode,
+            status.RunState,
+            status.Outcome,
+            status.Stage,
+            status.StageDetail,
+            status.Scene,
+            status.ProductName,
+            status.CompanyName,
+            status.GameVersion,
+            status.UnityVersion,
+            status.BuildGuid,
+            status.SteamBuildId,
+            status.AssemblySha256,
+            status.AssemblyMvid,
+            status.ProductIdentityValid,
+            status.FingerprintAccepted,
+            status.CompatibilityError,
+            status.RuntimeContractAvailable,
+            MissingRuntimeMembers = string.Join("|", status.MissingRuntimeMembers ?? Array.Empty<string>()),
+            status.SaveIsolationApplied,
+            status.SaveIsolationVerified,
+            status.SaveIsolationError,
+            status.PlatformWritesBlocked,
+            status.GameArtifactsRedirected,
+            status.IsolatedSaveRoot,
+            status.ActiveSaveRoot,
+            status.ArtifactDirectory,
+            status.NeedsProcessRestart,
+            status.ConsecutiveFailures,
+            status.WavesStarted,
+            status.WavesCompleted,
+            status.CurrentMapStage,
+            status.CurrentMapLayer,
+            status.CurrentFlowChapter,
+            status.CurrentChapter,
+            status.StartedAtUtc,
+            status.EvidenceDirectory,
+            status.CheatSessionAuthorized,
+            status.CheatAvailable,
+            status.CheatModeEnabled,
+            status.CheatUsed,
+            status.CheatActionCount,
+            status.EnemyIdsVisible,
+            status.EnemyBuffsVisible,
+            status.EnemyHitFlashSeconds,
+            status.BaseGodModeEnabled,
+            status.MapSkipEnabled,
+            status.RewardChestBypassEnabled,
+            status.RunIntegrity,
+            status.CheatAvailabilityReason,
+            SignificantTimelineCount = significantTimelineCount,
+            LastSignificantTimelineKind = lastSignificant?.Kind ?? string.Empty,
+            LastSignificantTimelineMessage = lastSignificant?.Message ?? string.Empty,
+            LastSignificantTimelineAtUtc = lastSignificant?.TimestampUtc
+        }, Formatting.None);
+    }
 }
 
 internal sealed class AutoPlayerRuntimeHost : MonoBehaviour

@@ -82,7 +82,9 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
     [Theory]
     [InlineData("win", true)]
     [InlineData("lose", false)]
-    public void OpenWishPanel_WithOutcome_ContinuesToMatchingSettlementPreview(string outcome, bool isWin)
+    public void OpenWishPanel_WithOutcome_ContinuesToMatchingSettlementPreviewWithoutProductionSettlement(
+        string outcome,
+        bool isWin)
     {
         (object bridge, Type bridgeType) = CreateBridge(typeof(FakeSettlementUI));
         FakeWishPanel panel = new();
@@ -95,9 +97,60 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
         Assert.True(Success(result));
         Assert.NotNull(panel.ContinueAction);
         panel.ContinueAction!();
-        Assert.Equal(isWin ? 1 : 0, settlement.WinCalls);
-        Assert.Equal(isWin ? 0 : 1, settlement.LoseCalls);
         Assert.Equal(0, settlement.FlowCalls);
+        Assert.Equal(0, settlement.WinCalls);
+        Assert.Equal(0, settlement.LoseCalls);
+        Assert.Equal(0, settlement.SaveCalls);
+        Assert.Equal(0, settlement.AutoSendCalls);
+        Assert.Equal(1, settlement.ShowResultCalls);
+        Assert.Equal(isWin, settlement.LastShowResultWin);
+        Assert.False(settlement.LastShowResultFlow);
+    }
+
+    [Fact]
+    public void OpenWishPanel_ActiveFlowWithoutPendingSettlement_StillUsesPurePreview()
+    {
+        (object bridge, Type bridgeType) = CreateBridge(typeof(FakeSettlementUI), typeof(FakeRunModeRuntime));
+        FakeWishPanel panel = new();
+        FakeWishPanel.Instance = panel;
+        FakeSettlementUI settlement = new();
+        FakeSettlementUI.Instance = settlement;
+        FakeRunModeRuntime.Active = true;
+        FakeRunModeRuntime.Instance = new FakeRunModeRuntime { AwaitingSettlementReturn = false };
+
+        object result = InvokeOpen(bridge, bridgeType, new JObject { ["outcome"] = "win" });
+
+        Assert.True(Success(result));
+        panel.ContinueAction!();
+        Assert.Equal(1, settlement.ShowResultCalls);
+        Assert.True(settlement.LastShowResultWin);
+        Assert.False(settlement.LastShowResultFlow);
+        Assert.Equal(0, settlement.WinCalls);
+        Assert.Equal(0, settlement.LoseCalls);
+        Assert.Equal(0, settlement.SaveCalls);
+        Assert.Equal(0, settlement.AutoSendCalls);
+        Assert.Equal(0, settlement.FlowCalls);
+    }
+
+    [Fact]
+    public void OpenWishPanel_WhenSafePreviewEntryIsMissing_WarnsAndNeverRunsProductionSettlement()
+    {
+        List<string> warnings = new();
+        (object bridge, Type bridgeType) = CreateBridge(
+            typeof(FakeSettlementUINoPreview),
+            warningLogger: warnings.Add);
+        FakeWishPanel panel = new();
+        FakeWishPanel.Instance = panel;
+        FakeSettlementUINoPreview settlement = new();
+        FakeSettlementUINoPreview.Instance = settlement;
+
+        object result = InvokeOpen(bridge, bridgeType, new JObject { ["outcome"] = "win" });
+
+        Assert.True(Success(result));
+        panel.ContinueAction!();
+        Assert.Equal(0, settlement.WinCalls);
+        Assert.Equal(0, settlement.LoseCalls);
+        Assert.Contains(warnings, warning => warning.Contains("预览", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -119,6 +172,7 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
         Assert.False(settlement.LastFlowWin);
         Assert.Equal(0, settlement.WinCalls);
         Assert.Equal(0, settlement.LoseCalls);
+        Assert.Equal(0, settlement.ShowResultCalls);
     }
 
     [Fact]
@@ -133,7 +187,10 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
         Assert.Equal(0, FakeUiManager.Current?.OpenUiCalls ?? 0);
     }
 
-    private static (object Bridge, Type Type) CreateBridge(Type? settlementType = null, Type? runModeRuntimeType = null)
+    private static (object Bridge, Type Type) CreateBridge(
+        Type? settlementType = null,
+        Type? runModeRuntimeType = null,
+        Action<string>? warningLogger = null)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Loopstructor.AutoPlayer.Plugin.dll");
         System.Reflection.Assembly assembly = System.Reflection.Assembly.LoadFrom(path);
@@ -149,6 +206,11 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
             .SetValue(bridge, settlementType);
         bridgeType.GetField("_runModeRuntimeType", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .SetValue(bridge, runModeRuntimeType);
+        if (warningLogger != null)
+        {
+            bridgeType.GetField("_warningLogger", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .SetValue(bridge, warningLogger);
+        }
         return (bridge, bridgeType);
     }
 
@@ -207,7 +269,12 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
         public int WinCalls { get; private set; }
         public int LoseCalls { get; private set; }
         public int FlowCalls { get; private set; }
+        public int SaveCalls { get; private set; }
+        public int AutoSendCalls { get; private set; }
+        public int ShowResultCalls { get; private set; }
         public bool LastFlowWin { get; private set; }
+        public bool LastShowResultWin { get; private set; }
+        public bool LastShowResultFlow { get; private set; }
 
         public void SettlementWin() => WinCalls++;
         public void SettlementLose() => LoseCalls++;
@@ -217,6 +284,39 @@ public sealed class WishPanelRuntimeContractTests : IDisposable
             FlowCalls++;
             LastFlowWin = isWin;
         }
+
+        public void SaveLegacyResult() => SaveCalls++;
+        public void TryAutoSendResultOnce() => AutoSendCalls++;
+
+        // 与游戏 SettlementUI.ShowSettlement 一样有 11 个参数；预览必须直接调用它而跳过
+        // SettlementWin/Lose 中的保存、上传与结算确认副作用。
+        private void ShowResult(
+            bool isWin,
+            object? relics,
+            object? illustrationPrefab,
+            object? portraitSprite,
+            object? characterDialogues,
+            object? statistics,
+            object? legacyDialogue = null,
+            bool isFlowSettlement = false,
+            Guid classicRunId = default,
+            object? characterName = null,
+            string? characterFallbackName = null)
+        {
+            ShowResultCalls++;
+            LastShowResultWin = isWin;
+            LastShowResultFlow = isFlowSettlement;
+        }
+    }
+
+    private sealed class FakeSettlementUINoPreview
+    {
+        public static FakeSettlementUINoPreview? Instance { get; set; }
+        public int WinCalls { get; private set; }
+        public int LoseCalls { get; private set; }
+
+        public void SettlementWin() => WinCalls++;
+        public void SettlementLose() => LoseCalls++;
     }
 
     private sealed class FakeRunModeRuntime

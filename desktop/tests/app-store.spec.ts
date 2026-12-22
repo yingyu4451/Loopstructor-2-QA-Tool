@@ -27,6 +27,19 @@ describe('desktop application store', () => {
     setActivePinia(createPinia())
   })
 
+  it('clears cached live cheat state when the game disconnects', () => {
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+    store.cheatState = { enabled: true, baseGodMode: true }
+
+    const disconnected = snapshot()
+    disconnected.connection.trusted = false
+    store.applySnapshot(disconnected)
+
+    expect(store.cheatState).toBeUndefined()
+    expect(store.cheatEnabled).toBe(false)
+  })
+
   it('blocks mutation RPCs while an old automation session is active', async () => {
     const cheatCommand = vi.fn()
     window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
