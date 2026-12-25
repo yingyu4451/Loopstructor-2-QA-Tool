@@ -1408,7 +1408,12 @@ internal sealed class CheatRuntimeBridge
         IReadOnlyList<object> enchantments = AllEnchantmentValues(reportUnavailable: true)
             .Where(value => !(value.ToString() ?? string.Empty).EndsWith("_Train", StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        IReadOnlyList<object> allDisposables = AllEnumValues(_disposableType!);
+        // 1.493 起 SpecialCatapult/CatapultFilm 只是通用模板，不能直接发放；
+        // 站点与贴膜按 StationItemId 统一身份，低编号可能不在 DisposableEnum 命名项里。
+        // 目录取枚举与当前道具表登记模板的并集，再剔除通用模板与空编号。
+        IReadOnlyList<object> allDisposables = CatalogDisposableValues()
+            .Where(HasDisposableTemplate)
+            .ToList();
         IReadOnlyList<object> catapultPoints = allDisposables.Where(IsCatapultPoint).ToList();
         IReadOnlyList<object> disposables = allDisposables.Where(value => !IsCatapultPoint(value)).ToList();
         IReadOnlyList<object> relics = AllEnumValues(_superModuleType!);
@@ -2842,7 +2847,13 @@ internal sealed class CheatRuntimeBridge
         MethodInfo? slotCountMethod = FindMethod(manager.GetType(), "GetNormalDisposableSlotCount");
         bool stackable = isStackableMethod?.Invoke(manager, new[] { disposableEnum }) is true;
         object? template = TryGetDisposableTemplate(disposableEnum);
-        bool autoUse = template != null && GetBool(template, "isAutoUse");
+        if (template == null)
+        {
+            return CheatExecutionResult.Fail(
+                "当前游戏版本没有该道具的可发放模板；通用站点/贴膜模板不能直接发放。",
+                "DISPOSABLE_TEMPLATE_MISSING");
+        }
+        bool autoUse = GetBool(template, "isAutoUse");
         int beforeSlots = Convert.ToInt32(slotCountMethod?.Invoke(manager, null) ?? 0, CultureInfo.InvariantCulture);
         int capacity = ReadDisposableCapacity(manager);
         int allowed = stackable || autoUse ? count : Math.Min(count, Math.Max(0, capacity - beforeSlots));
@@ -2954,6 +2965,12 @@ internal sealed class CheatRuntimeBridge
         }
 
         object disposableEnum = ParseEnum(_disposableType!, disposableId, "弹射点类型");
+        if (TryGetDisposableTemplate(disposableEnum) == null)
+        {
+            return CheatExecutionResult.Fail(
+                "当前游戏版本没有该弹射点的可发放模板。",
+                "CATAPULT_POINT_TEMPLATE_MISSING");
+        }
         object manager = GetRequiredSingleton(_disposableManagerType!, "DisposableManager");
         MethodInfo? grantMethod = FindMethod(manager.GetType(), "TryGetDisposable", _disposableType!);
         if (grantMethod == null)
@@ -5454,6 +5471,21 @@ internal sealed class CheatRuntimeBridge
 
     private static int ReadDisposableCapacity(object manager)
     {
+        try
+        {
+            // 1.493 起容量随正式对局投影与容量加成变化，优先读取游戏公布的本局上限。
+            object? current = GetStaticMember(manager.GetType(), "CurrentSlotLimit");
+            if (current != null)
+            {
+                int limit = Convert.ToInt32(current, CultureInfo.InvariantCulture);
+                if (limit >= 0) return limit;
+            }
+        }
+        catch (Exception)
+        {
+            // 旧版本没有该静态属性时继续沿用容量参数。
+        }
+
         object? handler = GetMember(manager, "m_intHandler");
         int value = handler == null ? 0 : GetInt(handler, "Value");
         object? parameter = handler == null ? null : GetMember(handler, "m_parameter");
@@ -7164,10 +7196,7 @@ internal sealed class CheatRuntimeBridge
 
     private bool TryGetDisposableData(object disposableEnum, out object? data)
     {
-        object? manager = TryGetSingleton(_disposableManagerType!);
-        object? configuration = GetMember(manager, "m_disposableSo")
-                                ?? GetMember(manager, "disposableSo")
-                                ?? GetMember(manager, "DisposableSo");
+        object? configuration = ResolveDisposableStore(disposableEnum);
         return TryGetDictionaryValue(configuration, "disposableData", disposableEnum, out data);
     }
 
@@ -7266,23 +7295,91 @@ internal sealed class CheatRuntimeBridge
         return prefab != null;
     }
 
+    private object? ResolveDisposableSo()
+    {
+        object? manager = TryGetSingleton(_disposableManagerType!);
+        return GetMember(manager, "m_disposableSo")
+               ?? GetMember(manager, "disposableSo")
+               ?? GetMember(manager, "DisposableSo");
+    }
+
+    /// <summary>
+    /// 1.493 起特殊站点与站点贴膜共用 StationItemId 身份，枚举名改为 Station*、并新增
+    /// SpecialCatapult/CatapultFilm 通用模板。这里跟随游戏 ForItem 读实际道具表，避免旧站点
+    /// 与贴膜显示数据落在 LegacyStationItems 兼容库里时读不到。
+    /// </summary>
+    private object? ResolveDisposableStore(object disposableEnum)
+    {
+        object? configuration = ResolveDisposableSo();
+        if (configuration == null || _disposableType == null) return configuration;
+        MethodInfo? forItem = FindMethod(configuration.GetType(), "ForItem", _disposableType);
+        if (forItem == null) return configuration;
+        try
+        {
+            return forItem.Invoke(configuration, new[] { disposableEnum }) ?? configuration;
+        }
+        catch (Exception)
+        {
+            return configuration;
+        }
+    }
+
+    /// <summary>
+    /// 特殊站点按游戏 StationItemId 判定：带有效羁绊类型且 IsStation 才计入弹射点。
+    /// 旧中文名（含兼容库编号）继续按后缀识别；通用模板 Kind=None 不算站点。
+    /// </summary>
     private bool IsCatapultPoint(object value)
     {
         string id = value.ToString() ?? string.Empty;
         if (IsLegacyCatapultPointId(id)) return true;
-        return id.EndsWith("弹射点", StringComparison.Ordinal)
-               || id.EndsWith("站点", StringComparison.Ordinal)
-               || id.EndsWith("始发站", StringComparison.Ordinal);
+        if (id.EndsWith("弹射点", StringComparison.Ordinal)
+            || id.EndsWith("站点", StringComparison.Ordinal)
+            || id.EndsWith("始发站", StringComparison.Ordinal)) return true;
+        Type? stationItemType = FindType("MetroTD.DisposableSystem.StationItemId");
+        Type? disposableType = _disposableType;
+        if (stationItemType == null || disposableType == null) return false;
+        MethodInfo? fromKey = FindMethod(stationItemType, "FromKey", disposableType);
+        if (fromKey == null) return false;
+        try
+        {
+            object? identity = fromKey.Invoke(null, new[] { value });
+            if (identity == null) return false;
+            object? kind = GetMember(identity, "Kind");
+            return kind != null && !IsNoneEnumValue(kind) && GetBool(identity, "IsStation");
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private object? TryGetDisposableTemplate(object value)
     {
-        object? manager = TryGetSingleton(_disposableManagerType!);
-        object? configuration = GetMember(manager, "m_disposableSo")
-                                ?? GetMember(manager, "disposableSo")
-                                ?? GetMember(manager, "DisposableSo");
+        object? configuration = ResolveDisposableStore(value);
         if (GetMember(configuration, "disposableClassName") is not IDictionary templates) return null;
         return templates.Contains(value) ? templates[value] : null;
+    }
+
+    /// <summary>游戏 TryGetDisposable 需要当前道具表里有该编号的模板；通用模板不能发放。</summary>
+    private bool HasDisposableTemplate(object value) => TryGetDisposableTemplate(value) != null;
+
+    /// <summary>
+    /// 当前可发放道具编号 = DisposableEnum 枚举值 ∪ 当前道具表登记模板的键。
+    /// 统一身份后新羁绊的站点/贴膜键由 StationItemId.Key 计算得出，不在枚举命名项里，
+    /// 只读枚举会漏掉这些新贴膜；兼容库中的旧编号仍在枚举里。
+    /// </summary>
+    private IReadOnlyList<object> CatalogDisposableValues()
+    {
+        List<object> values = new(AllEnumValues(_disposableType!));
+        if (GetMember(ResolveDisposableSo(), "disposableClassName") is IDictionary templates)
+        {
+            foreach (object? key in templates.Keys)
+            {
+                if (key != null && key.GetType() == _disposableType) values.Add(key);
+            }
+        }
+
+        return DistinctEnumValues(values);
     }
 
     private static bool IsLegacyCatapultPointId(string id) =>

@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.157
+./scripts/package.ps1 -Version 0.6.158
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.157-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.157-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.158-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.158-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.157",
+  "version": "0.6.158",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.157-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.158-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
       "fromVersion": "0.6.156",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.156-to-0.6.157-win-x64.delta.zip",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.157-to-0.6.158-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.157
-git push origin v0.6.157
+git tag v0.6.158
+git push origin v0.6.158
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,14 @@ git push origin v0.6.157
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.158
+
+- 适配 1.493 的统一站点/贴膜身份：站点与站点贴膜改走 `StationItemId`（`FromKey`），`Station*` 英文特殊站点重新归入「弹射点」并可在该页直接获取；战车贴膜与弹射点贴膜保持可从「消耗品」获取。
+- 道具目录改为「枚举值 ∪ 当前道具表模板键」并只保留确有可发放模板的编号：通用模板 `SpecialCatapult`/`CatapultFilm` 与 `EnergyPoint` 等无模板编号不再出现在目录（此前点击获取只会失败并给出含糊提示）。
+- 模板与显示数据跟随游戏 `ForItem` 读取，旧道具经 `LegacyStationItems` 兼容库也能正常解析；获取消耗品/弹射点前先校验模板，缺失时返回明确失败原因。
+- 消耗品获取容量优先读取游戏的 `CurrentSlotLimit`（正式对局投影容量与加成），界面去掉过时的「单种最多持有 5 个」拦截与文案，由游戏背包格容量决定能否继续获取。
+- 测试：新增 IL 契约与桌面用例覆盖统一身份分类、模板过滤与不再限制 5 个。
 
 ### 0.6.157
 

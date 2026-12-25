@@ -275,6 +275,45 @@ public sealed class CheatResourceRefactorContractTests
         Assert.Contains(Calls(grant), IsCall(BridgeType, "BuildOwnedConsumables"));
         Assert.Contains("ownedConsumables", LoadedStrings(state));
         Assert.Contains(5, LoadedInts(RequireMethod(bridge, "ReadDisposableCapacity")));
+        Assert.Contains("CurrentSlotLimit", LoadedStrings(RequireMethod(bridge, "ReadDisposableCapacity")));
+    }
+
+    [Fact]
+    public void DisposableCatalogAndGrant_FollowUnifiedStationIdentity_AndRejectGenericTemplates()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition catalog = RequireMethod(bridge, "QueryCatalog");
+        MethodDefinition classifier = RequireMethod(bridge, "IsCatapultPoint");
+        MethodDefinition disposableValues = RequireMethod(bridge, "CatalogDisposableValues");
+        MethodDefinition store = RequireMethod(bridge, "ResolveDisposableStore");
+        MethodDefinition template = RequireMethod(bridge, "TryGetDisposableTemplate");
+        MethodDefinition data = RequireMethod(bridge, "TryGetDisposableData");
+        MethodDefinition grantDisposable = RequireMethod(bridge, "GrantDisposable");
+        MethodDefinition grantPoint = RequireMethod(bridge, "GrantCatapultPoint");
+
+        // 1.493 起站点/贴膜改用 StationItemId 统一身份：枚举名变成 Station*，并新增
+        // SpecialCatapult/CatapultFilm 通用模板。分类要读游戏身份，不能只认中文后缀。
+        Assert.Contains(Calls(classifier), IsCall(BridgeType, "FindType"));
+        Assert.Contains("MetroTD.DisposableSystem.StationItemId", LoadedStrings(classifier));
+        Assert.Contains("FromKey", LoadedStrings(classifier));
+        Assert.Contains("IsStation", LoadedStrings(classifier));
+        Assert.Contains("Kind", LoadedStrings(classifier));
+
+        // 模板与显示数据跟随游戏 ForItem（旧站点/贴膜会转交 LegacyStationItems 兼容库）。
+        Assert.Contains("ForItem", LoadedStrings(store));
+        Assert.Contains(Calls(template), IsCall(BridgeType, "ResolveDisposableStore"));
+        Assert.Contains(Calls(data), IsCall(BridgeType, "ResolveDisposableStore"));
+
+        // 通用站点/贴膜模板没有可发放身份，目录不再列出；获取入口先校验模板再发放。
+        Assert.Contains(Calls(catalog), IsCall(BridgeType, "HasDisposableTemplate"));
+        Assert.Contains(Calls(catalog), IsCall(BridgeType, "CatalogDisposableValues"));
+        // 新羁绊的站点/贴膜键由 StationItemId.Key 计算，不在枚举命名项里：目录要并入道具表模板键。
+        Assert.Contains(Calls(disposableValues), IsCall(BridgeType, "AllEnumValues"));
+        Assert.Contains(Calls(disposableValues), IsCall(BridgeType, "DistinctEnumValues"));
+        Assert.Contains("disposableClassName", LoadedStrings(disposableValues));
+        Assert.Contains("DISPOSABLE_TEMPLATE_MISSING", LoadedStrings(grantDisposable));
+        Assert.Contains("CATAPULT_POINT_TEMPLATE_MISSING", LoadedStrings(grantPoint));
     }
 
     [Fact]

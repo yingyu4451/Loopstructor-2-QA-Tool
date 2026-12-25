@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { mountWithTooltip } from './helpers/mount'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ItemsPage from '../src/pages/ItemsPage.vue'
 import { useAppStore } from '../src/stores/app'
 
@@ -26,6 +26,39 @@ describe('item catalog presentation', () => {
     expect(searchRow.find('.search-box').exists()).toBe(true)
     expect(searchRow.find('.pool-switch').exists()).toBe(true)
     expect(searchRow.findAll('.pool-option')).toHaveLength(2)
+  })
+
+  it('sends every film grant to the game instead of stopping at five copies', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.158',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.catalog = {
+      disposables: [item('通灵改造', '通灵改造'), item('通灵站点改造', '通灵弹射点贴膜')],
+      catapultPoints: [],
+    }
+    store.cheatState = { ownedConsumables: [{ disposableId: '通灵改造', count: 5 }] } as never
+    const command = vi.spyOn(store, 'command').mockResolvedValue({ success: true, message: '' })
+    const refreshState = vi.spyOn(store, 'refreshState').mockResolvedValue()
+    const wrapper = mountWithTooltip(ItemsPage, {
+      global: { stubs: { VirtualCatalogGrid: true } },
+    })
+
+    expect(wrapper.text()).not.toContain('单种最多持有')
+    const grant = (wrapper.vm as unknown as {
+      grantConsumable: (button: 'left' | 'right', item: unknown) => Promise<void>
+    }).grantConsumable
+    await grant('left', { id: '通灵改造', name: '通灵改造' })
+    await grant('left', { id: '通灵站点改造', name: '通灵弹射点贴膜' })
+
+    expect(command).toHaveBeenCalledWith('cheat.grantDisposable', { disposableId: '通灵改造', count: 1 })
+    expect(command).toHaveBeenCalledWith('cheat.grantDisposable', { disposableId: '通灵站点改造', count: 1 })
+    expect(refreshState).toHaveBeenCalledTimes(2)
   })
 })
 

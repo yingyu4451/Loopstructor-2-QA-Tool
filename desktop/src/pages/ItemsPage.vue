@@ -30,10 +30,6 @@ function ownedCounts(items: any[] | undefined, key: string) {
   return result
 }
 async function grantConsumable(_button: 'left' | 'right', item: CatalogItem) {
-  if ((consumableCounts.value[item.id] ?? 0) >= 5) {
-    ui.toast('该消耗品已经达到游戏持有上限 5。', 'warning')
-    return
-  }
   if (await store.command('cheat.grantDisposable', { disposableId: item.id, count: 1 })) await store.refreshState()
 }
 async function grantCatapult(_button: 'left' | 'right', item: CatalogItem) {
@@ -54,7 +50,7 @@ async function setFieldDeleteMode(enabled: boolean, input: CheckboxInput) {
   <div class="items-workspace grid h-full min-h-0">
     <section class="card inventory-column mechanical-section min-h-0">
       <header class="section-heading compact-heading">
-        <div class="heading-with-icon"><PackageOpen :size="20" /><div><h2>消耗品</h2><p>左键直接获取，单种最多持有 5 个。</p></div></div>
+        <div class="heading-with-icon"><PackageOpen :size="20" /><div><h2>消耗品</h2><p>左键直接获取，每件占 1 格。</p></div></div>
         <div class="header-actions">
           <button class="btn btn-error btn-sm button danger compact" :disabled="store.writeLocked || !store.connected" @click="clearAll('cheat.clearConsumables', '将删除背包与场上的全部消耗品，且无法撤销。')"><Trash2 :size="16" />全部删除</button>
         </div>
