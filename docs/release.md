@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.158
+./scripts/package.ps1 -Version 0.6.159
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.158-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.158-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.159-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.159-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.158",
+  "version": "0.6.159",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.158-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.159-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
       "fromVersion": "0.6.156",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.157-to-0.6.158-win-x64.delta.zip",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.158-to-0.6.159-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.158
-git push origin v0.6.158
+git tag v0.6.159
+git push origin v0.6.159
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,12 @@ git push origin v0.6.158
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.159
+
+- 修复生成敌人页左侧敌人目录为空：游戏 1.493 大改 `AI_ID`（如 `ShootingMonster` → `GunbellyFly`）并新增 108–135 后，旧的 21 个硬编码枚举名全部解析失败。目录改为读取 `AIInformationDataSO.enemyInformationData` 的显示信息，并并入当前模式 `EnemyLevelCfg.enemyDataBase` / `enemyDataBase_adaption` 中配置的敌人；两者都为空时退回 `SO_EnemyCfg.datas` 中可安全生成的敌人。只保留能解析到敌人预制体的编号，名称与图标仍取游戏配置。
+- 导航入口「生成」改名为「生成敌人」；页面标题、获取按钮与搜索文案同步改成「生成敌人 / 搜索敌人 / 从左侧选择敌人」。
+- 测试：敌人目录契约改为断言读取游戏数据而非硬编码名单；桌面端生成页用例与 E2E 路由名同步更新。
 
 ### 0.6.158
 

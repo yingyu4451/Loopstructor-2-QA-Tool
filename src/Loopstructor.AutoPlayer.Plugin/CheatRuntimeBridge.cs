@@ -7221,59 +7221,117 @@ internal sealed class CheatRuntimeBridge
         return value != null && (!(value is UnityEngine.Object unityObject) || unityObject != null);
     }
 
-    /// <summary>
-    /// 游戏内实际会出现在对局里的怪物枚举名（当前版本共 21 种，按 AI_ID 数值排序）。
-    /// 目录只列这些怪物，避免把 SO_EnemyCfg.datas 里遗留的旧怪或调试单位混进来。
-    /// 名称与图标仍从游戏 AI 信息配置读取，不在这里硬编码。
-    /// </summary>
-    private static readonly string[] GameplayEnemyIds =
-    {
-        "ShootingMonster",       // 1   AI_Enemy_Shoot_1
-        "SkullExplode",          // 4   AI_Enemy_Explode_1
-        "SkullGiant",            // 5   AI_Enemy_GiantMelee_1
-        "SmallSkull",            // 6   AI_Enemy_GatherExplode_1
-        "Eye",                   // 8   AI_Enemy_Boss_Eye
-        "BigSkullExplode",       // 30  AI_Enemy_GiantExplode_1
-        "HighSpeedExplode",      // 48  AI_Enemy_HighSpeedExplode_1
-        "SmallBeetle",           // 49  AI_Enemy_Explode_1_Beetle
-        "TeleportExplode",       // 50  AI_Enemy_Explode_1_Teleport
-        "BigBeetle",             // 52  AI_Enemy_GiantMelee_Beetle
-        "Crawler",               // 56  AI_Enemy_Crawler
-        "SmallFog",              // 57  AI_Enemy_SmallFog
-        "SkullGiantTree",        // 64  AI_Enemy_SkullGiantTree
-        "CoinCarrier",           // 100 AI_Enemy_CoinCarrier
-        "EnemyNormal1",          // 101 AI_Enemy_Normal1
-        "DoughnutBoss",          // 102 AI_Enemy_DoughnutBoss
-        "BigAirDropExplode",     // 103 AI_Enemy_BigAirDropExplode
-        "EnemyFast1",            // 104 AI_Enemy_Fast1
-        "EnemyGather1",          // 105 AI_Enemy_Gather1
-        "AirDropLandingExplode", // 106 AI_Enemy_AirDropLandingExplode
-        "GiantSandworm"          // 107 AI_Enemy_GiantSandworm
-    };
-
     private JArray SafeEnemyCatalogItems()
     {
         JArray result = new();
-        foreach (string id in GameplayEnemyIds)
+        foreach (object value in ResolveEnemyCatalogValues())
         {
-            object? value = TryParseEnemyId(id);
-            if (value == null || !TryResolveEnemyPrefab(value, out _)) continue;
             result.Add(BuildEnemyCatalogItem(value));
         }
 
         return result;
     }
 
-    private object? TryParseEnemyId(string id)
+    /// <summary>
+    /// 生成页的敌人目录跟随游戏数据：显示信息表里的敌人 + 当前模式关卡敌人池（EnemyLevelCfg）里实际会出场的敌人。
+    /// AI_ID 改名或新增时不能再靠硬编码名单；两者都读不到时退回敌人配置字典里可安全生成的普通敌人。
+    /// </summary>
+    private IReadOnlyList<object> ResolveEnemyCatalogValues()
+    {
+        Type? aiIdType = _aiIdType;
+        if (aiIdType == null) return Array.Empty<object>();
+        List<object> values = new();
+        HashSet<long> seen = new();
+
+        void AddEnemy(object? value)
+        {
+            if (value == null || value.GetType() != aiIdType) return;
+            long numeric = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+            if (!seen.Add(numeric)) return;
+            if (TryResolveEnemyPrefab(value, out _)) values.Add(value);
+        }
+
+        object? information;
+        try
+        {
+            information = TryGetSingleton(_aiInformationDataSoType!);
+        }
+        catch (Exception)
+        {
+            information = null;
+        }
+
+        if (information != null && GetMember(information, "enemyInformationData") is IDictionary informationEntries)
+        {
+            foreach (DictionaryEntry entry in informationEntries) AddEnemy(entry.Key);
+        }
+
+        CollectCurrentModeEnemyIds(AddEnemy);
+
+        if (values.Count == 0)
+        {
+            try
+            {
+                if (TryGetSingleton(_enemyConfigType!) is { } configuration &&
+                    GetMember(GetMember(configuration, "datas"), "Dic") is IDictionary configuredEntries)
+                {
+                    foreach (DictionaryEntry entry in configuredEntries)
+                    {
+                        object? value = entry.Key;
+                        if (value == null || value.GetType() != aiIdType) continue;
+                        if (!IsSafeSpawnId(value.ToString() ?? string.Empty)) continue;
+                        if (!IsSafeConfiguredEnemy(value, out _)) continue;
+                        long numeric = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+                        if (seen.Add(numeric)) values.Add(value);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 配置未初始化时保持空目录，不影响其它目录项读取。
+            }
+        }
+
+        return DistinctEnumValues(values);
+    }
+
+    /// <summary>当前地图的 EnemyLevelCfg.enemyDataBase / enemyDataBase_adaption 中配置的 AI_ID。</summary>
+    private void CollectCurrentModeEnemyIds(Action<object?> collect)
     {
         try
         {
-            return Enum.Parse(_aiIdType!, id, ignoreCase: false);
+            Type? controllerType = FindType("MetroTD.RoomSystem.LoopstructorMapCfgController");
+            object? controller = controllerType == null ? null : TryGetSingleton(controllerType);
+            object? mapConfig = GetMember(controller, "CurrentCfg");
+            object? enemyConfig = mapConfig == null
+                ? null
+                : FindMethod(mapConfig.GetType(), "GetEnemyCfg")?.Invoke(mapConfig, null);
+            if (enemyConfig == null) return;
+            CollectConfiguredEnemyIds(GetMember(enemyConfig, "enemyDataBase"), _aiIdType, collect);
+            CollectConfiguredEnemyIds(GetMember(enemyConfig, "enemyDataBase_adaption"), _aiIdType, collect);
         }
-        catch
+        catch (Exception)
         {
-            return null;
+            // 关卡配置尚未初始化时只用显示信息表；目录为空时还有敌人配置字典兜底。
         }
+    }
+
+    private static void CollectConfiguredEnemyIds(object? node, Type? aiIdType, Action<object?> collect)
+    {
+        if (node == null || aiIdType == null) return;
+        if (node is IDictionary dictionary)
+        {
+            foreach (DictionaryEntry entry in dictionary) CollectConfiguredEnemyIds(entry.Value, aiIdType, collect);
+            return;
+        }
+
+        if (node is IEnumerable sequence && node is not string)
+        {
+            foreach (object? item in sequence) CollectConfiguredEnemyIds(item, aiIdType, collect);
+            return;
+        }
+
+        if (node.GetType() == aiIdType) collect(node);
     }
 
     private bool TryResolveEnemyPrefab(object aiId, out GameObject? prefab)

@@ -5,60 +5,48 @@ using Loopstructor.AutoPlayer.Core;
 namespace Loopstructor.AutoPlayer.Tests;
 
 /// <summary>
-/// 生成页的怪物目录只列游戏内实际出场的 21 种怪物，并允许生成其中的 Boss；
-/// 旧的「枚举全集 + Boss/交战开关否决」会把遗留旧怪带进目录、同时漏掉 Crawler 等正式怪物。
+/// 生成敌人页的目录跟随游戏数据：AIInformationDataSO 的显示信息 + 当前模式 EnemyLevelCfg 的敌人池，
+/// 都取不到时才退回敌人配置字典里可安全生成的普通敌人。AI_ID 改名或新增后不能再靠硬编码名单。
 /// </summary>
 public sealed class GameplayEnemyCatalogContractTests
 {
     private const string BridgeType = "Loopstructor.AutoPlayer.Plugin.CheatRuntimeBridge";
 
-    private static readonly string[] ExpectedGameplayIds =
-    {
-        "ShootingMonster",
-        "SkullExplode",
-        "SkullGiant",
-        "SmallSkull",
-        "Eye",
-        "BigSkullExplode",
-        "HighSpeedExplode",
-        "SmallBeetle",
-        "TeleportExplode",
-        "BigBeetle",
-        "Crawler",
-        "SmallFog",
-        "SkullGiantTree",
-        "CoinCarrier",
-        "EnemyNormal1",
-        "DoughnutBoss",
-        "BigAirDropExplode",
-        "EnemyFast1",
-        "EnemyGather1",
-        "AirDropLandingExplode",
-        "GiantSandworm"
-    };
-
     [Fact]
-    public void Catalog_DeclaresExactlyThe21GameplayMonsters()
+    public void Catalog_ReadsGameEnemyDataInsteadOfAHardcodedAiIdList()
     {
-        string[] declared = LoadGameplayEnemyIds(ReadBridgeSource());
-
-        Assert.Equal(ExpectedGameplayIds, declared);
-        Assert.Equal(declared.Length, declared.Distinct(StringComparer.Ordinal).Count());
-    }
-
-    [Fact]
-    public void Catalog_WalksTheGameplayListInsteadOfEveryEnumValue()
-    {
-        using AssemblyDefinition assembly = ReadPlugin();
-        MethodDefinition catalog = RequireMethod(RequireType(assembly, BridgeType), "SafeEnemyCatalogItems");
-
-        Assert.DoesNotContain(Calls(catalog), call => call.Name == "GetValues");
-        Assert.Contains(Calls(catalog), call => call.Name == "TryParseEnemyId");
-        Assert.Contains(Calls(catalog), call => call.Name == "TryResolveEnemyPrefab");
-        Assert.Contains(Calls(catalog), call => call.Name == "BuildEnemyCatalogItem");
-
         string source = ReadBridgeSource();
-        Assert.Contains("foreach (string id in GameplayEnemyIds)", source);
+        Assert.DoesNotContain("GameplayEnemyIds", source);
+        Assert.DoesNotContain("TryParseEnemyId", source);
+
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition catalog = RequireMethod(bridge, "SafeEnemyCatalogItems");
+        MethodDefinition resolve = RequireMethod(bridge, "ResolveEnemyCatalogValues");
+        MethodDefinition mode = RequireMethod(bridge, "CollectCurrentModeEnemyIds");
+
+        Assert.Contains(Calls(catalog), IsCall(BridgeType, "ResolveEnemyCatalogValues"));
+        Assert.Contains(Calls(catalog), IsCall(BridgeType, "BuildEnemyCatalogItem"));
+        Assert.DoesNotContain(Calls(catalog), call => call.Name == "GetValues");
+        // 显示信息表（名字/图标）是首选来源，且只保留能解析到敌人预制体的编号。
+        Assert.Contains("enemyInformationData", LoadedStrings(resolve));
+        Assert.Contains(AllCalls(resolve), IsCall(BridgeType, "TryResolveEnemyPrefab"));
+        Assert.Contains(Calls(resolve), IsCall(BridgeType, "CollectCurrentModeEnemyIds"));
+        // 当前模式关卡敌人池：EnemyLevelCfg.enemyDataBase / enemyDataBase_adaption。
+        Assert.Contains("MetroTD.RoomSystem.LoopstructorMapCfgController", LoadedStrings(mode));
+        Assert.Contains("CurrentCfg", LoadedStrings(mode));
+        Assert.Contains("GetEnemyCfg", LoadedStrings(mode));
+        Assert.Contains("enemyDataBase", LoadedStrings(mode));
+        Assert.Contains("enemyDataBase_adaption", LoadedStrings(mode));
+        // 敌人配置字典只作为兜底，且沿用可安全生成校验。
+        Assert.Contains(Calls(resolve), IsCall(BridgeType, "IsSafeSpawnId"));
+        Assert.Contains(Calls(resolve), IsCall(BridgeType, "IsSafeConfiguredEnemy"));
+        Assert.Contains("datas", LoadedStrings(resolve));
+
+        string collect = ExtractMethod(source, "CollectConfiguredEnemyIds", "void CollectConfiguredEnemyIds(");
+        Assert.Contains("is IDictionary", collect);
+        Assert.Contains("is IEnumerable", collect);
+        Assert.Contains("CollectConfiguredEnemyIds(entry.Value", collect);
     }
 
     [Fact]
@@ -181,19 +169,6 @@ public sealed class GameplayEnemyCatalogContractTests
         Assert.Contains("CheatCommands.SetSpawnPointOverlay => m_bridge.SetSpawnPointOverlay(arguments)", editorBridge);
     }
 
-    private static string[] LoadGameplayEnemyIds(string source)
-    {
-        int start = source.IndexOf("GameplayEnemyIds =", StringComparison.Ordinal);
-        Assert.True(start >= 0, "GameplayEnemyIds field was not found.");
-        int end = source.IndexOf("};", start, StringComparison.Ordinal);
-        Assert.True(end > start, "GameplayEnemyIds initializer was not closed.");
-        string block = source.Substring(start, end - start);
-        return System.Text.RegularExpressions.Regex.Matches(block, "\"([A-Za-z0-9_]+)\"")
-            .Cast<System.Text.RegularExpressions.Match>()
-            .Select(match => match.Groups[1].Value)
-            .ToArray();
-    }
-
     /// <summary>从源码里截取一个方法体，避免把别的命令文案混进断言。</summary>
     private static string ExtractMethod(string source, string name, string? declaration = null)
     {
@@ -221,6 +196,15 @@ public sealed class GameplayEnemyCatalogContractTests
         return File.ReadAllText(Path.Combine(root, "src", "Loopstructor.AutoPlayer.Plugin", "CheatRuntimeBridge.cs"));
     }
 
+    private static IEnumerable<string> LoadedStrings(MethodDefinition method) =>
+        method.Body.Instructions
+            .Where(instruction => instruction.OpCode.Code == Code.Ldstr)
+            .Select(instruction => instruction.Operand)
+            .OfType<string>();
+
+    private static Predicate<MethodReference> IsCall(string declaringType, string methodName) =>
+        call => call.DeclaringType.FullName == declaringType && call.Name == methodName;
+
     private static AssemblyDefinition ReadPlugin()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Loopstructor.AutoPlayer.Plugin.dll");
@@ -239,6 +223,18 @@ public sealed class GameplayEnemyCatalogContractTests
             .Where(instruction => instruction.OpCode.Code is Code.Call or Code.Callvirt)
             .Select(instruction => instruction.Operand)
             .OfType<MethodReference>();
+
+    private static IEnumerable<MethodReference> AllCalls(MethodDefinition method)
+    {
+        foreach (MethodReference call in Calls(method)) yield return call;
+        foreach (TypeDefinition nested in method.DeclaringType.NestedTypes)
+        {
+            foreach (MethodDefinition nestedMethod in nested.Methods.Where(candidate => candidate.HasBody))
+            {
+                foreach (MethodReference call in Calls(nestedMethod)) yield return call;
+            }
+        }
+    }
 
     private static string FindRepositoryRoot()
     {

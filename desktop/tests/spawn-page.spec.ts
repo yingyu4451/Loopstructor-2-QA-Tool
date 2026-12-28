@@ -48,7 +48,7 @@ describe('spawn page draft and positions', () => {
     const wrapper = mountPage()
 
     expect(wrapper.findAll('.coordinate-row')).toHaveLength(0)
-    expect(buttonByText(wrapper, '生成怪物').attributes('disabled')).toBeDefined()
+    expect(buttonByText(wrapper, '生成敌人').attributes('disabled')).toBeDefined()
   })
 
   it('keeps the custom level when switching away and back', async () => {
@@ -88,7 +88,7 @@ describe('spawn page draft and positions', () => {
     await x[1].setValue('-4')
     await x[2].setValue('0')
 
-    await buttonByText(wrapper, '生成怪物').trigger('click')
+    await buttonByText(wrapper, '生成敌人').trigger('click')
 
     expect(command).toHaveBeenCalledWith('cheat.spawnEnemy', expect.objectContaining({
       enemyId: 'Crawler',
@@ -114,7 +114,7 @@ describe('spawn page draft and positions', () => {
     await wrapper.get('input[name="spawn-health"]').setValue('100000')
     await wrapper.get('input[name="spawn-move-speed"]').setValue('0')
 
-    await buttonByText(wrapper, '生成怪物').trigger('click')
+    await buttonByText(wrapper, '生成敌人').trigger('click')
 
     expect(command).toHaveBeenCalledWith('cheat.spawnEnemy', expect.objectContaining({
       attributeOverrides: { health: 100000, moveSpeed: 0 },

@@ -153,11 +153,11 @@ onBeforeUnmount(() => {
 <template>
   <div class="spawn-workspace" :class="{ mutationLocked: store.writeLocked }">
     <section class="card spawn-catalog mechanical-section">
-      <label class="input input-bordered search-box"><Search :size="17" /><input v-model="search" name="enemy-search" autocomplete="off" aria-label="搜索怪物" placeholder="搜索怪物中文名或枚举…" /></label>
+      <label class="input input-bordered search-box"><Search :size="17" /><input v-model="search" name="enemy-search" autocomplete="off" aria-label="搜索敌人" placeholder="搜索敌人中文名或枚举…" /></label>
       <VirtualCatalogGrid :items="enemies" :selected-ids="selected ? [selected.id] : []" :disabled="store.writeLocked" :search-term="search" @invoke="(_button, item) => selected = item" />
     </section>
     <section class="card spawn-editor mechanical-section">
-      <header class="section-heading"><div><h2>生成怪物</h2><p>{{ selected?.name || selected?.enumName || '先从左侧选择怪物' }}</p></div></header>
+      <header class="section-heading"><div><h2>生成敌人</h2><p>{{ selected?.name || selected?.enumName || '先从左侧选择敌人' }}</p></div></header>
       <div class="form-grid two-columns">
         <label class="switch-line">跟随当前关卡<input v-model="draft.followLevel" class="checkbox checkbox-success" name="follow-current-level" type="checkbox" /></label>
         <label>自定义等级<input v-model.number="draft.level" class="input input-bordered" name="spawn-level" autocomplete="off" type="number" inputmode="numeric" min="1" max="200" :disabled="draft.followLevel" /></label>
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <button class="btn btn-primary button primary" :disabled="!store.connected || !selected || usablePoints.length === 0 || store.writeLocked" @click="spawn"><BugPlay :size="18" />生成怪物</button>
+        <button class="btn btn-primary button primary" :disabled="!store.connected || !selected || usablePoints.length === 0 || store.writeLocked" @click="spawn"><BugPlay :size="18" />生成敌人</button>
       </div>
     </section>
   </div>

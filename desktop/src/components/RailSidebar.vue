@@ -24,7 +24,7 @@ const groups: Array<{ label: string; items: Array<{ key: RouteKey; label: string
     { key: 'battle', label: '战斗', icon: Swords },
     { key: 'events', label: '事件', icon: ScriptText },
     { key: 'objects', label: '对象属性', icon: ScanSearch },
-    { key: 'spawn', label: '生成', icon: BugPlay },
+    { key: 'spawn', label: '生成敌人', icon: BugPlay },
   ] },
   { label: '诊断', items: [{ key: 'diagnostics', label: '日志与状态', icon: Activity }] },
   { label: '设置', items: [{ key: 'settings', label: '界面与更新', icon: Settings }] },
