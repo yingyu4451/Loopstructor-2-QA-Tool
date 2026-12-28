@@ -198,6 +198,12 @@ git push origin v0.6.160
 
 ## 版本记录
 
+### 0.6.161
+
+- 修复 0.6.160「游戏内选点」仍无效的根因：`Mouse.current` 与基类 `Pointer.current` 同名，反射成员解析用 `Type.GetProperty(..., FlattenHierarchy)` 读取 `current` 时会抛 `AmbiguousMatchException`；`TryReadRawInput` 会把异常当成「没有按下」，因此左 Alt 能读、鼠标左键却永远为 false。反射解析改为从具体类型逐层向上、只取本层声明的无参属性，优先使用派生类成员；静态成员、实例成员、可写成员与单例解析保持一致，使用 `declaredOnly` 的逐层 `GetProperties` 枚举。
+- 「点击场上弹射点直接删除」读取的 `escapeKey` / `leftButton` 同样经过该解析器，一起恢复。
+- 测试：新增派生类隐藏基类同名静态/实例属性的回归用例，防止反射解析再次抛歧义异常。
+
 ### 0.6.160
 
 - 修复生成敌人页「游戏内选点」失效：游戏 InputManager 的只读按键快照在 `PlayerInteractionInputLock`（教程演出/观察锁）、`PointerHitScope.HasModal`（模态面板）或本帧已消费（`hasUsed`）时一律返回默认值，左 Alt 永远读不到。现在左 Alt+左键点击直接读取 Unity Input System 的 `Keyboard.current.leftAltKey` / `Mouse.current.leftButton`；命中后仍调用 `UseInputOnly` 收回游戏输入，并保留鼠标世界坐标、UI 命中判断与地图边界校验。

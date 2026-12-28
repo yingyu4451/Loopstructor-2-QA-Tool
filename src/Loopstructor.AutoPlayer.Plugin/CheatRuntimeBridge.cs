@@ -4061,6 +4061,8 @@ internal sealed class CheatRuntimeBridge
 
             // 直接读原始设备：游戏 InputManager 的只读快照会被教程演出锁、模态面板或本帧已消费标记清零，
             // QA 的定位快捷键不能跟着这些门禁失效；命中后仍用 UseInputOnly 把这一帧从游戏分发里收回。
+            // 注意：Mouse.current 与基类 Pointer.current 同名，必须由按声明层级解析的 GetStaticMember 读取，
+            // 否则反射会抛 AmbiguousMatchException，让鼠标按键永远读成 false。
             if (!TryReadRawInput("UnityEngine.InputSystem.Keyboard", "leftAltKey", "isPressed")) return;
             if (!TryReadRawInput("UnityEngine.InputSystem.Mouse", "leftButton", "wasPressedThisFrame")) return;
 
@@ -6144,11 +6146,11 @@ internal sealed class CheatRuntimeBridge
 
     private static MemberLookup ResolveMemberLookup(Type type, string name)
     {
-        PropertyInfo? property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
-        if (property != null) return new MemberLookup(property, null);
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         for (Type? current = type; current != null; current = current.BaseType)
         {
+            PropertyInfo? property = FindProperty(current, name, flags);
+            if (property != null) return new MemberLookup(property, null);
             FieldInfo? field = current.GetField(name, flags);
             if (field != null) return new MemberLookup(null, field);
         }
@@ -6158,27 +6160,65 @@ internal sealed class CheatRuntimeBridge
 
     private static MemberLookup ResolveStaticMemberLookup(Type type, string name)
     {
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
-        PropertyInfo? property = type.GetProperty(name, flags);
-        if (property != null) return new MemberLookup(property, null);
-        return new MemberLookup(null, type.GetField(name, flags));
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        for (Type? current = type; current != null; current = current.BaseType)
+        {
+            PropertyInfo? property = FindProperty(current, name, flags);
+            if (property != null) return new MemberLookup(property, null);
+            FieldInfo? field = current.GetField(name, flags);
+            if (field != null) return new MemberLookup(null, field);
+        }
+
+        return new MemberLookup(null, null);
     }
 
     private static MemberLookup ResolveSetMemberLookup(Type type, string name)
     {
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
-        PropertyInfo? property = type.GetProperty(name, flags);
-        if (property?.CanWrite == true) return new MemberLookup(property, null);
-        return new MemberLookup(property, type.GetField(name, flags));
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        for (Type? current = type; current != null; current = current.BaseType)
+        {
+            PropertyInfo? property = FindProperty(current, name, flags);
+            if (property?.CanWrite == true) return new MemberLookup(property, null);
+            FieldInfo? field = current.GetField(name, flags);
+            if (field != null) return new MemberLookup(null, field);
+            if (property != null) return new MemberLookup(property, null);
+        }
+
+        return new MemberLookup(null, null);
     }
 
     private static MemberLookup ResolveSingletonLookup(Type type)
     {
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
-        PropertyInfo? property = type.GetProperty("Instance", flags);
-        if (property != null) return new MemberLookup(property, null);
-        FieldInfo? field = type.GetField("Instance", flags) ?? type.GetField("instance", flags);
-        return new MemberLookup(null, field);
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        for (Type? current = type; current != null; current = current.BaseType)
+        {
+            PropertyInfo? property = FindProperty(current, "Instance", flags);
+            if (property != null) return new MemberLookup(property, null);
+            FieldInfo? field = current.GetField("Instance", flags) ?? current.GetField("instance", flags);
+            if (field != null) return new MemberLookup(null, field);
+        }
+
+        return new MemberLookup(null, null);
+    }
+
+    /// <summary>
+    /// 只取本层声明的无参属性。基类隐藏同名成员时（例如 Mouse.current 与 Pointer.current）
+    /// Type.GetProperty(FlattenHierarchy) 会抛 AmbiguousMatchException，必须按最近声明逐层解析。
+    /// </summary>
+    private static PropertyInfo? FindProperty(Type type, string name, BindingFlags flags)
+    {
+        foreach (PropertyInfo property in type.GetProperties(flags))
+        {
+            if (!string.Equals(property.Name, name, StringComparison.Ordinal)
+                || property.GetIndexParameters().Length != 0)
+            {
+                continue;
+            }
+
+            return property;
+        }
+
+        return null;
     }
 
     private static object ParseEnum(Type type, string value, string displayName)

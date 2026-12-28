@@ -95,6 +95,15 @@ public sealed class CheatRuntimePerformanceContractTests
 
         Assert.Same(probe, tryGetSingleton.Invoke(null, new object[] { typeof(ReflectionProbe) }));
         Assert.Same(probe, tryGetSingleton.Invoke(null, new object[] { typeof(ReflectionProbe) }));
+
+        // 派生类隐藏基类同名属性时（例如 Mouse.current 与 Pointer.current），
+        // Type.GetProperty(FlattenHierarchy) 会抛 AmbiguousMatchException；解析必须采用最近声明。
+        Assert.Equal(
+            "derived-static",
+            getStaticMember.Invoke(null, new object?[] { typeof(HiddenStaticProbe), "Current" }));
+        Assert.Equal(
+            "derived-instance",
+            getMember.Invoke(null, new object?[] { new HiddenInstanceProbe(), "Name" }));
     }
 
     [Fact]
@@ -170,6 +179,26 @@ public sealed class CheatRuntimePerformanceContractTests
     private sealed class OtherProbe
     {
         public string Name => "other";
+    }
+
+    private class HiddenStaticProbeBase
+    {
+        public static string Current => "base-static";
+    }
+
+    private sealed class HiddenStaticProbe : HiddenStaticProbeBase
+    {
+        public static new string Current => "derived-static";
+    }
+
+    private class HiddenInstanceProbeBase
+    {
+        public string Name => "base-instance";
+    }
+
+    private sealed class HiddenInstanceProbe : HiddenInstanceProbeBase
+    {
+        public new string Name => "derived-instance";
     }
 
     private static AssemblyDefinition ReadPlugin()
