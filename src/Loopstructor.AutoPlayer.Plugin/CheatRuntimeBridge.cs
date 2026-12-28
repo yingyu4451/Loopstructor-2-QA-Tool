@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Loopstructor.AutoPlayer.Core;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -7038,6 +7039,11 @@ internal sealed class CheatRuntimeBridge
     {
         object? data = InvokeInfoManager("GetVehicleDescription", _vehicleType!, value);
         JObject item = BuildCatalogItem(value, data, "name", "sprite", "战车");
+        string vehicleName = item.Value<string>("name") ?? string.Empty;
+        string plainName = StripTmpRichText(vehicleName);
+        item["name"] = string.IsNullOrWhiteSpace(plainName)
+            ? item.Value<string>("fallbackName") ?? string.Empty
+            : plainName;
         string enumName = value.ToString() ?? string.Empty;
         string family = VehicleFamily(enumName, out int level);
         string type = VehicleTypeFamily(enumName);
@@ -7058,6 +7064,18 @@ internal sealed class CheatRuntimeBridge
         item["level"] = level;
         ApplyInitialFetters(item, TryGetMainRazorComponent(value));
         return item;
+    }
+
+    /// <summary>
+    /// 战车名在游戏本地化表里带 TMP 富文本（如“猎犬 &lt;size=85%&gt;T-05&lt;/size&gt;”）。
+    /// 工具按纯文本显示，这里去掉标签并压缩空白，避免界面直接露出 &lt;size=85%&gt;。
+    /// </summary>
+    private static string StripTmpRichText(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.IndexOf('<') < 0) return value;
+        string text = Regex.Replace(value, @"<\s*br\s*/?\s*>", " ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"</?[A-Za-z][^<>]*>", string.Empty);
+        return Regex.Replace(text, @"\s+", " ").Trim();
     }
 
     /// <summary>
