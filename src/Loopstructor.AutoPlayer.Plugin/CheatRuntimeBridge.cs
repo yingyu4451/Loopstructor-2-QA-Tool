@@ -4059,17 +4059,11 @@ internal sealed class CheatRuntimeBridge
             object? input = TryGetSingleton(_inputManagerType!);
             if (input == null) return;
 
-            object leftAlt = ParseEnum(_inputKeyType!, "LeftAlt", "定位快捷键");
-            object leftMouse = ParseEnum(_mouseKeyType!, "left", "鼠标按键");
-            object? altState = FindMethod(input.GetType(), "GetKeyPressStateRO", _inputKeyType!)
-                ?.Invoke(input, new[] { leftAlt });
-            if (altState == null || !GetBool(altState, "isPressed")) return;
+            // 直接读原始设备：游戏 InputManager 的只读快照会被教程演出锁、模态面板或本帧已消费标记清零，
+            // QA 的定位快捷键不能跟着这些门禁失效；命中后仍用 UseInputOnly 把这一帧从游戏分发里收回。
+            if (!TryReadRawInput("UnityEngine.InputSystem.Keyboard", "leftAltKey", "isPressed")) return;
+            if (!TryReadRawInput("UnityEngine.InputSystem.Mouse", "leftButton", "wasPressedThisFrame")) return;
 
-            object? mouseState = FindMethod(input.GetType(), "GetMousePressStateRO", _mouseKeyType!)
-                ?.Invoke(input, new[] { leftMouse });
-            if (mouseState == null || !GetBool(mouseState, "wasPressedThisFrame")) return;
-
-            if (GetBool(input, "hasUsed")) return;
             object? uiInteraction = GetStaticMember(_defaultUiInteractionType!, "Current");
             if (uiInteraction != null && GetBool(uiInteraction, "isInUI")) return;
 
@@ -4104,6 +4098,26 @@ internal sealed class CheatRuntimeBridge
         {
             _spawnPointCapture = SpawnPointCapture.Failed(
                 "定位失败：" + Unwrap(exception).Message);
+        }
+    }
+
+    /// <summary>
+    /// 直接读取 Unity Input System 的设备状态。游戏的只读按键快照在教程演出锁（PlayerInteractionInputLock）、
+    /// 模态面板（PointerHitScope.HasModal）或本帧已消费时都会返回默认值，导致未改动监听本身却读不到左 Alt。
+    /// </summary>
+    private static bool TryReadRawInput(string deviceTypeName, string controlMember, string stateMember)
+    {
+        try
+        {
+            Type? deviceType = FindType(deviceTypeName);
+            if (deviceType == null) return false;
+            object? device = GetStaticMember(deviceType, "current");
+            object? control = GetMember(device, controlMember);
+            return control != null && GetBool(control, stateMember);
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -4166,17 +4180,13 @@ internal sealed class CheatRuntimeBridge
         {
             object? input = TryGetSingleton(_inputManagerType!);
             if (input == null) return;
-            object escape = ParseEnum(_inputKeyType!, "Escape", "退出快捷键");
-            object? escapeState = FindMethod(input.GetType(), "GetKeyPressStateRO", _inputKeyType!)?.Invoke(input, new[] { escape });
-            if (escapeState != null && GetBool(escapeState, "wasPressedThisFrame"))
+            if (TryReadRawInput("UnityEngine.InputSystem.Keyboard", "escapeKey", "wasPressedThisFrame"))
             {
                 FindMethod(input.GetType(), "UseInputOnly")?.Invoke(input, null);
                 _fieldCatapultDeleteMode = false;
                 return;
             }
-            object leftMouse = ParseEnum(_mouseKeyType!, "left", "鼠标按键");
-            object? mouseState = FindMethod(input.GetType(), "GetMousePressStateRO", _mouseKeyType!)?.Invoke(input, new[] { leftMouse });
-            if (mouseState == null || !GetBool(mouseState, "wasPressedThisFrame") || GetBool(input, "hasUsed")) return;
+            if (!TryReadRawInput("UnityEngine.InputSystem.Mouse", "leftButton", "wasPressedThisFrame")) return;
             object? uiInteraction = GetStaticMember(_defaultUiInteractionType!, "Current");
             if (uiInteraction != null && GetBool(uiInteraction, "isInUI")) return;
             FindMethod(input.GetType(), "UseInputOnly")?.Invoke(input, null);

@@ -436,8 +436,9 @@ public sealed class CheatResourceRefactorContractTests
         MethodDefinition reset = RequireMethod(bridge, "ResetTransientFeatures");
         TypeDefinition controller = RequireType(assembly, ControllerType);
 
-        Assert.Contains(LoadedStrings(tick), value => value == "Escape");
-        Assert.Contains(LoadedStrings(tick), value => value == "left");
+        Assert.Contains(LoadedStrings(tick), value => value == "escapeKey");
+        Assert.Contains(LoadedStrings(tick), value => value == "leftButton");
+        Assert.Contains(Calls(tick), IsCall(BridgeType, "TryReadRawInput"));
         Assert.Contains(LoadedStrings(tick), value => value == "UseInputOnly");
         Assert.Contains(Calls(tick), IsCall(BridgeType, "FindHoveredFieldCatapult"));
         Assert.Contains(Calls(tick), IsCall(BridgeType, "DeleteFieldCatapult"));
@@ -453,6 +454,32 @@ public sealed class CheatResourceRefactorContractTests
 
         MethodDefinition controllerTick = RequireMethod(controller, "Tick");
         Assert.Contains(Calls(controllerTick), IsCall(BridgeType, "SetFieldCatapultDeleteMode"));
+    }
+
+    [Fact]
+    public void SpawnPointCapture_ReadsRawInputDevices_InsteadOfTheGameReadOnlySnapshots()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition bridge = RequireType(assembly, BridgeType);
+        MethodDefinition tick = RequireMethod(bridge, "TickSpawnPointCapture");
+        MethodDefinition raw = RequireMethod(bridge, "TryReadRawInput");
+
+        // 游戏的只读输入会被教程演出锁/模态面板/已消费标记清零；定位快捷键直接读 Input System 设备。
+        Assert.Contains(Calls(tick), IsCall(BridgeType, "TryReadRawInput"));
+        Assert.Contains(LoadedStrings(tick), value => value == "UnityEngine.InputSystem.Keyboard");
+        Assert.Contains(LoadedStrings(tick), value => value == "UnityEngine.InputSystem.Mouse");
+        Assert.Contains(LoadedStrings(tick), value => value == "leftAltKey");
+        Assert.Contains(LoadedStrings(tick), value => value == "leftButton");
+        Assert.Contains(LoadedStrings(tick), value => value == "isPressed");
+        Assert.Contains(LoadedStrings(tick), value => value == "wasPressedThisFrame");
+        Assert.Contains(LoadedStrings(tick), value => value == "UseInputOnly");
+        Assert.DoesNotContain("GetKeyPressStateRO", LoadedStrings(tick));
+        Assert.DoesNotContain("GetMousePressStateRO", LoadedStrings(tick));
+
+        Assert.Contains(Calls(raw), IsCall(BridgeType, "FindType"));
+        Assert.Contains(Calls(raw), IsCall(BridgeType, "GetStaticMember"));
+        Assert.Contains(Calls(raw), IsCall(BridgeType, "GetMember"));
+        Assert.Contains("current", LoadedStrings(raw));
     }
 
     [Fact]

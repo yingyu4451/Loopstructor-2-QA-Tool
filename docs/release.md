@@ -59,7 +59,7 @@
 ## 本地打包
 
 ```powershell
-./scripts/package.ps1 -Version 0.6.159
+./scripts/package.ps1 -Version 0.6.160
 ```
 
 参数：`-Version`（缺省取 `Directory.Build.props` 的 `VersionPrefix`；发布时必须显式传入与源码一致的版本）、`-SkipBuild`（复用已有构建产物）、`-SevenZipPath`（7-Zip 路径，缺省自动探测）。
@@ -69,8 +69,8 @@
 输出到 `artifacts\release\`：
 
 ```text
-Loopstructor-2-QA-Tool-0.6.159-win-x64.zip
-Loopstructor-2-QA-Tool-0.6.159-win-x64.zip.sha256
+Loopstructor-2-QA-Tool-0.6.160-win-x64.zip
+Loopstructor-2-QA-Tool-0.6.160-win-x64.zip.sha256
 autoplayer-update-manifest.json
 ```
 
@@ -85,15 +85,15 @@ autoplayer-update-manifest.json
 ```json
 {
   "schemaVersion": 3,
-  "version": "0.6.159",
+  "version": "0.6.160",
   "runtimeIdentifier": "win-x64",
-  "assetName": "Loopstructor-2-QA-Tool-0.6.159-win-x64.zip",
+  "assetName": "Loopstructor-2-QA-Tool-0.6.160-win-x64.zip",
   "sha256": "<整包 SHA-256>",
   "size": 123456789,
   "deltaAssets": [
     {
       "fromVersion": "0.6.156",
-      "assetName": "Loopstructor-2-QA-Tool-0.6.158-to-0.6.159-win-x64.delta.zip",
+      "assetName": "Loopstructor-2-QA-Tool-0.6.159-to-0.6.160-win-x64.delta.zip",
       "sha256": "<增量包 SHA-256>",
       "size": 1234567
     }
@@ -165,8 +165,8 @@ autoplayer-update-manifest.json
 - 创建标签：
 
 ```powershell
-git tag v0.6.159
-git push origin v0.6.159
+git tag v0.6.160
+git push origin v0.6.160
 ```
 
 ## 升级 BepInEx
@@ -197,6 +197,13 @@ git push origin v0.6.159
 - 本机无 AppID 3841840 授权，`SteamAPI_Init` 失败并打印日志，不影响隔离 QA 启动与游玩。
 
 ## 版本记录
+
+### 0.6.160
+
+- 修复生成敌人页「游戏内选点」失效：游戏 InputManager 的只读按键快照在 `PlayerInteractionInputLock`（教程演出/观察锁）、`PointerHitScope.HasModal`（模态面板）或本帧已消费（`hasUsed`）时一律返回默认值，左 Alt 永远读不到。现在左 Alt+左键点击直接读取 Unity Input System 的 `Keyboard.current.leftAltKey` / `Mouse.current.leftButton`；命中后仍调用 `UseInputOnly` 收回游戏输入，并保留鼠标世界坐标、UI 命中判断与地图边界校验。
+- 「点击场上弹射点直接删除」的 Esc/左键同样改为直接读取设备（`escapeKey` / `leftButton`），不再被同一组输入门禁屏蔽。
+- 生成位置标题行的长提示不再把「显示位置」开关挤成竖排（右侧操作区不收缩、提示可换行）。
+- 测试：新增生成点捕获读取原始设备的 IL 契约，并更新点击删除的输入契约。
 
 ### 0.6.159
 
