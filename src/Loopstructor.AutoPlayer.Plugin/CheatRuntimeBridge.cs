@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Loopstructor.AutoPlayer.Core;
 using Newtonsoft.Json.Linq;
@@ -4063,7 +4064,7 @@ internal sealed class CheatRuntimeBridge
             // QA 的定位快捷键不能跟着这些门禁失效；命中后仍用 UseInputOnly 把这一帧从游戏分发里收回。
             // 注意：Mouse.current 与基类 Pointer.current 同名，必须由按声明层级解析的 GetStaticMember 读取，
             // 否则反射会抛 AmbiguousMatchException，让鼠标按键永远读成 false。
-            if (!TryReadRawInput("UnityEngine.InputSystem.Keyboard", "leftAltKey", "isPressed")) return;
+            if (!IsSpawnCaptureAltHeld()) return;
             if (!TryReadRawInput("UnityEngine.InputSystem.Mouse", "leftButton", "wasPressedThisFrame")) return;
 
             object? uiInteraction = GetStaticMember(_defaultUiInteractionType!, "Current");
@@ -4116,6 +4117,27 @@ internal sealed class CheatRuntimeBridge
             object? device = GetStaticMember(deviceType, "current");
             object? control = GetMember(device, controlMember);
             return control != null && GetBool(control, stateMember);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    /// <summary>
+    /// 激活游戏窗口的那次点击由鼠标完成，但 Alt 通常是在游戏失去焦点时就按住的：
+    /// Input System 会丢掉聚焦前按下的键，聚焦后直到松手再按都不会报告左 Alt。
+    /// 因此 Input System 没有报告时改读 Windows 系统级按键状态，保证“切换过来点一次”即可生效。
+    /// </summary>
+    private static bool IsSpawnCaptureAltHeld()
+    {
+        if (TryReadRawInput("UnityEngine.InputSystem.Keyboard", "leftAltKey", "isPressed")) return true;
+        try
+        {
+            return (GetAsyncKeyState(0x12) & 0x8000) != 0;
         }
         catch (Exception)
         {

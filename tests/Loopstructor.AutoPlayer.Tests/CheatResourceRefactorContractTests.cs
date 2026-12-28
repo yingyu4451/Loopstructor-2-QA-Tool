@@ -463,18 +463,26 @@ public sealed class CheatResourceRefactorContractTests
         TypeDefinition bridge = RequireType(assembly, BridgeType);
         MethodDefinition tick = RequireMethod(bridge, "TickSpawnPointCapture");
         MethodDefinition raw = RequireMethod(bridge, "TryReadRawInput");
+        MethodDefinition altHeld = RequireMethod(bridge, "IsSpawnCaptureAltHeld");
 
         // 游戏的只读输入会被教程演出锁/模态面板/已消费标记清零；定位快捷键直接读 Input System 设备。
         Assert.Contains(Calls(tick), IsCall(BridgeType, "TryReadRawInput"));
-        Assert.Contains(LoadedStrings(tick), value => value == "UnityEngine.InputSystem.Keyboard");
+        Assert.Contains(Calls(tick), IsCall(BridgeType, "IsSpawnCaptureAltHeld"));
         Assert.Contains(LoadedStrings(tick), value => value == "UnityEngine.InputSystem.Mouse");
-        Assert.Contains(LoadedStrings(tick), value => value == "leftAltKey");
         Assert.Contains(LoadedStrings(tick), value => value == "leftButton");
-        Assert.Contains(LoadedStrings(tick), value => value == "isPressed");
         Assert.Contains(LoadedStrings(tick), value => value == "wasPressedThisFrame");
         Assert.Contains(LoadedStrings(tick), value => value == "UseInputOnly");
         Assert.DoesNotContain("GetKeyPressStateRO", LoadedStrings(tick));
         Assert.DoesNotContain("GetMousePressStateRO", LoadedStrings(tick));
+
+        // 激活游戏窗口的点击由鼠标触发，而 Alt 是失去焦点时按住的：Input System 会丢掉聚焦前的按键。
+        // 因此 Input System 没有报告 Alt 时必须回退到系统级按键状态，否则第一次点击无法选点。
+        Assert.Contains(Calls(altHeld), IsCall(BridgeType, "TryReadRawInput"));
+        Assert.Contains(LoadedStrings(altHeld), value => value == "UnityEngine.InputSystem.Keyboard");
+        Assert.Contains(LoadedStrings(altHeld), value => value == "leftAltKey");
+        Assert.Contains(LoadedStrings(altHeld), value => value == "isPressed");
+        Assert.Contains(Calls(altHeld), call => call.Name == "GetAsyncKeyState");
+        Assert.Contains(bridge.Methods, method => method.Name == "GetAsyncKeyState" && method.IsPInvokeImpl);
 
         Assert.Contains(Calls(raw), IsCall(BridgeType, "FindType"));
         Assert.Contains(Calls(raw), IsCall(BridgeType, "GetStaticMember"));
