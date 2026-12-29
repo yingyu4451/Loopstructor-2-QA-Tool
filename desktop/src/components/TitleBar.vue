@@ -9,6 +9,19 @@ const api = window.loopstructorDesktop
 const props = defineProps<{ updaterMode?: boolean }>()
 const appVersion = __APP_VERSION__
 const connectionClass = computed(() => store.snapshot?.connection.trusted ? 'is-online' : 'is-waiting')
+const statusText = computed(() => props.updaterMode
+  ? '更新事务'
+  : (store.cacheActive ? '离线浏览 · 缓存数据' : (store.snapshot?.connection.label ?? '正在启动 Host')))
+const cacheTitle = computed(() => {
+  const cache = store.dataCache
+  if (!store.cacheActive || !cache) return undefined
+  const date = cache.updatedAtUtc ? new Date(cache.updatedAtUtc) : undefined
+  const when = date && !Number.isNaN(date.getTime()) ? date.toLocaleString('zh-CN', { hour12: false }) : ''
+  const source = cache.sourceKind === 'editor' ? 'Unity 工程' : '游戏构建'
+  const build = cache.buildLabel ? ` · ${cache.buildLabel}` : ''
+  const root = cache.sourceRoot ? ` · ${cache.sourceRoot}` : ''
+  return `离线浏览：显示上次缓存的数据${when ? `（${when}）` : ''}；来源：${source}${build}${root}。重新连接后会自动刷新。`
+})
 
 function systemMenu(event: MouseEvent) {
   api.showSystemMenu({ x: event.screenX, y: event.screenY })
@@ -26,7 +39,7 @@ function systemMenu(event: MouseEvent) {
     </div>
     <div class="titlebar-status">
       <span class="signal-dot" :class="connectionClass" />
-      <span class="status-copy">{{ props.updaterMode ? '更新事务' : (store.snapshot?.connection.label ?? '正在启动 Host') }}</span>
+      <span class="status-copy" :title="cacheTitle">{{ statusText }}</span>
       <button
         v-if="store.snapshot?.update?.updateAvailable"
         v-tooltip="'点击安装更新'"
@@ -44,4 +57,3 @@ function systemMenu(event: MouseEvent) {
     </div>
   </header>
 </template>
-

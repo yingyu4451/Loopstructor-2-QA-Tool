@@ -33,6 +33,9 @@ const endRow = computed(() => Math.min(rowCount.value, Math.ceil((scrollTop.valu
 const visibleItems = computed(() => props.items.slice(startRow.value * columns.value, endRow.value * columns.value))
 const selected = computed(() => new Set(props.selectedIds ?? []))
 const empty = computed(() => {
+  if (!store.connected && store.cacheActive) {
+    return { icon: PackageOpen, title: '缓存中没有条目', hint: '连接游戏后会自动更新缓存。', offline: false }
+  }
   if (!store.connected) return { icon: Plug, title: '等待选择游戏', hint: '选择游戏后会自动读取可获取内容。', offline: true }
   if (props.searchTerm.trim()) return { icon: Search, title: '没有匹配的条目', hint: '换个关键词，或切换获取池。', offline: false }
   return { icon: PackageOpen, title: '这里还没有条目', hint: '当前游戏版本没有返回可获取内容。', offline: false }

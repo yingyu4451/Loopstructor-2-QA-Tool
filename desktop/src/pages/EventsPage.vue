@@ -84,6 +84,13 @@ function applySelection() {
   }
 }
 
+watch(() => store.runEventsCatalog, (value) => {
+  if (!value) return
+  catalog.value = value as RunEventCatalog
+  groupOpen.value = false
+  applySelection()
+}, { immediate: true })
+
 type WheelEventLike = {
   currentTarget: unknown
   deltaY: number

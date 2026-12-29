@@ -309,6 +309,16 @@ export interface ControlResponse {
   data?: Record<string, any>
 }
 
+export interface OfflineDataCache {
+  available: boolean
+  updatedAtUtc?: string
+  sourceKind?: string
+  sourceRoot?: string
+  buildLabel?: string
+  buildHash?: string
+  entries: Record<string, any>
+}
+
 export interface FlowProgress {
   revision: number
   profileId: string
@@ -361,6 +371,7 @@ export interface DesktopApi {
   launchGame(): Promise<{ success: boolean; processId: number; attached: boolean }>
   refreshConnection(): Promise<HostSnapshot>
   cheatCommand(command: string, args?: unknown): Promise<ControlResponse>
+  readDataCache(): Promise<OfflineDataCache>
   readFlowProgress(): Promise<FlowProgressResponse>
   queryAutomationSetup(): Promise<ControlResponse>
   startAutomation(): Promise<ControlResponse>

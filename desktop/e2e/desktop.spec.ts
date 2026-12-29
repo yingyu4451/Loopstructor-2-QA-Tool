@@ -332,8 +332,8 @@ test('installs, authenticates, and disconnects the Unity Editor bridge', async (
     clearInterval(heartbeat)
     rmSync(instancePath, { force: true })
     await expect.poll(async () => (await page.evaluate(() => window.loopstructorDesktop.getSnapshot())).connection.trusted).toBe(false)
-    // 编译/域重载期间保留当前选择并等待重连，而不是把目标清掉。
-    await expect(page.locator('.titlebar-status')).toContainText('等待 Unity Editor Bridge', { timeout: 15_000 })
+    // 编译/域重载期间保留当前选择并等待重连；已缓存的数据仍可离线查看。
+    await expect(page.locator('.titlebar-status')).toContainText('离线浏览 · 缓存数据', { timeout: 15_000 })
     writeHeartbeat()
     await expect.poll(
       async () => (await page.evaluate(() => window.loopstructorDesktop.getSnapshot())).connection.trusted,

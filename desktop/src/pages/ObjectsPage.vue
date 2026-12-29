@@ -69,8 +69,10 @@ const filteredRows = computed(() => {
 const hasVehicleFilters = computed(() =>
   locationFilter.value !== 'all' || Boolean(fetterFilter.value) || levelFilter.value > 0)
 const emptyState = computed(() => {
-  if (!store.connected) {
-    return { icon: Plug, title: '等待选择游戏', hint: '选择游戏后读取当前场景对象。' }
+  if (rows.value.length === 0 && !store.connected) {
+    return store.cacheActive
+      ? { icon: active.value === 'vehicles' ? TrainFront : Bug, title: '缓存中没有对象', hint: '连接游戏后会自动更新缓存。' }
+      : { icon: Plug, title: '等待选择游戏', hint: '选择游戏后读取当前场景对象。' }
   }
   if (active.value === 'vehicles' && hasVehicleFilters.value) {
     return { icon: Search, title: '没有匹配的战车', hint: '调整筛选条件。' }
@@ -210,7 +212,7 @@ async function setEnchantment() {
           :title="emptyState.title"
           :hint="emptyState.hint"
         >
-          <button v-if="!store.connected" class="btn btn-outline btn-sm button secondary compact" @click="store.setRoute('game')">去选择游戏</button>
+          <button v-if="!store.connected && rows.length === 0" class="btn btn-outline btn-sm button secondary compact" @click="store.setRoute('game')">去选择游戏</button>
         </EmptyState>
       </div>
     </section>
@@ -233,8 +235,8 @@ async function setEnchantment() {
           <label>目标值<input v-model.number="attributeValue" class="input input-bordered" name="attribute-value" autocomplete="off" type="number" inputmode="decimal" step="0.1" /></label>
         </div>
         <div class="action-bar right">
-          <button class="btn btn-primary button primary" :disabled="store.writeLocked || !attributeId" @click="modify"><Save :size="17" />应用修改</button>
-          <button v-if="active === 'vehicles'" class="btn btn-error button danger" :disabled="store.writeLocked" @click="removeVehicle"><Trash2 :size="17" />删除战车</button>
+          <button class="btn btn-primary button primary" :disabled="store.writeLocked || !attributeId || !store.connected" @click="modify"><Save :size="17" />应用修改</button>
+          <button v-if="active === 'vehicles'" class="btn btn-error button danger" :disabled="store.writeLocked || !store.connected" @click="removeVehicle"><Trash2 :size="17" />删除战车</button>
         </div>
         <div v-if="active === 'vehicles'" class="enchantment-readout">
           <h3>当前附魔</h3>
@@ -243,7 +245,7 @@ async function setEnchantment() {
         <div v-if="active === 'vehicles'" class="enchantment-editor">
           <label>附魔<select v-model="enchantmentId" class="select select-bordered" name="enchantment" autocomplete="off"><option v-for="item in enchantments" :key="item.id" :value="item.id">{{ item.name || item.enumName || item.id }} · {{ item.enumName || item.id }}</option></select></label>
           <label>层数（0 为删除）<input v-model.number="enchantmentLevel" class="input input-bordered" name="enchantment-level" autocomplete="off" type="number" inputmode="numeric" min="0" max="2147483647" /></label>
-          <button class="btn btn-outline button secondary" :disabled="store.writeLocked || !enchantmentId" @click="setEnchantment"><Save :size="17" />设置附魔</button>
+          <button class="btn btn-outline button secondary" :disabled="store.writeLocked || !enchantmentId || !store.connected" @click="setEnchantment"><Save :size="17" />设置附魔</button>
         </div>
       </template>
       <EmptyState v-else compact :icon="ScanSearch" title="尚未选择" hint="从左侧选择一个对象，读取后可修改属性与附魔。" />

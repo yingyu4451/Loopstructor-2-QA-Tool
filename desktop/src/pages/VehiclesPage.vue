@@ -132,7 +132,7 @@ async function clearVehicles(command: string, message: string) {
       </header>
       <div class="search-row">
         <label class="input input-bordered search-box"><Search :size="17" /><input v-model="search" name="vehicle-search" autocomplete="off" aria-label="搜索战车" placeholder="搜索中文名、枚举或系列…" /></label>
-        <CatalogPoolSwitch :disabled="store.writeLocked" />
+        <CatalogPoolSwitch :disabled="store.writeLocked || !store.connected" />
       </div>
       <div class="tabs tabs-box type-switcher" role="group" aria-label="战车类型">
         <button class="tab" :class="{ active: activeType === 'all' }" :aria-pressed="activeType === 'all'" @click="activeType = 'all'">全部</button>
@@ -142,10 +142,10 @@ async function clearVehicles(command: string, message: string) {
         <EmptyState
           v-if="families.length === 0"
           :icon="vehicles.length ? Search : TrainFront"
-          :title="!store.connected ? '等待选择游戏' : vehicles.length ? '没有匹配的战车' : '这里还没有战车'"
-          :hint="!store.connected ? '选择游戏后自动读取可获取战车。' : vehicles.length ? '换个关键词或切换类型。' : '当前游戏版本没有返回战车目录。'"
+          :title="vehicles.length ? '没有匹配的战车' : (store.connected ? '这里还没有战车' : (store.cacheActive ? '缓存中没有战车' : '等待选择游戏'))"
+          :hint="vehicles.length ? '换个关键词或切换类型。' : (store.connected ? '当前游戏版本没有返回战车目录。' : (store.cacheActive ? '连接游戏后会自动更新缓存。' : '选择游戏后自动读取可获取战车。'))"
         >
-          <button v-if="!store.connected" class="btn btn-outline btn-sm button secondary compact" @click="store.setRoute('game')">去选择游戏</button>
+          <button v-if="!store.connected && vehicles.length === 0" class="btn btn-outline btn-sm button secondary compact" @click="store.setRoute('game')">去选择游戏</button>
         </EmptyState>
         <article v-for="family in families" :key="family.key" class="card vehicle-family" :class="{ selected: family.items.some(item => item.id === selectedVehicle?.id) }">
           <div class="card-body">
@@ -206,8 +206,8 @@ async function clearVehicles(command: string, message: string) {
       </div>
       <div class="grant-row">
         <label>数量<input v-model.number="count" class="input input-bordered input-sm" name="vehicle-count" autocomplete="off" type="number" inputmode="numeric" min="1" max="999" /></label>
-        <button class="btn btn-primary button primary" :disabled="!selectedVehicle || store.writeLocked" @click="grantVehicle"><Plus :size="17" />获取战车</button>
-        <button class="btn btn-outline button secondary" :disabled="!selectedVehicle || store.writeLocked" title="获取当前选中战车的所有星级；每个星级 1 辆，沿用已选附魔" @click="grantVehicleAllLevels"><Sparkles :size="17" />获取全部星级</button>
+        <button class="btn btn-primary button primary" :disabled="!selectedVehicle || store.writeLocked || !store.connected" @click="grantVehicle"><Plus :size="17" />获取战车</button>
+        <button class="btn btn-outline button secondary" :disabled="!selectedVehicle || store.writeLocked || !store.connected" title="获取当前选中战车的所有星级；每个星级 1 辆，沿用已选附魔" @click="grantVehicleAllLevels"><Sparkles :size="17" />获取全部星级</button>
       </div>
     </section>
 

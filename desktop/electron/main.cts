@@ -463,6 +463,7 @@ function registerIpc(): void {
   ipcMain.handle('game:launch', () => invoke('game.launch'))
   ipcMain.handle('connection:refresh', () => invoke('connection.refresh'))
   ipcMain.handle('cheat:command', (_event, command: string, args: unknown) => invoke('cheat.command', { command, arguments: args ?? {} }))
+  ipcMain.handle('cache:read', () => invoke('cache.read'))
   ipcMain.handle('flow:readProgress', () => invoke('flow.readProgress'))
   ipcMain.handle('automation:querySetup', () => invoke('automation.querySetup'))
   ipcMain.handle('automation:start', () => invoke('automation.start'))

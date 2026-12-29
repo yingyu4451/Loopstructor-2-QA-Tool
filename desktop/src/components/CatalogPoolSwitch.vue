@@ -5,7 +5,9 @@ import type { CatalogPoolMode } from '../types'
 
 const props = withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false })
 const store = useAppStore()
-const lockedTitle = '自动游玩运行或暂停期间不能切换获取池'
+const lockedTitle = computed(() => !store.connected
+  ? '连接游戏后可切换获取池'
+  : '自动游玩运行或暂停期间不能切换获取池')
 const optionTitles: Record<CatalogPoolMode, string> = {
   all: '全部池：目录里的所有项目均可获取',
   configured: '游戏配置池：只显示当前版本奖励配置里可获取的项目',
@@ -33,11 +35,11 @@ function choose(mode: CatalogPoolMode) {
   void store.setCatalogPoolMode(mode)
 }
 function optionTitle(mode: CatalogPoolMode) {
-  return props.disabled ? lockedTitle : optionTitles[mode]
+  return props.disabled ? lockedTitle.value : optionTitles[mode]
 }
 function optionAriaLabel(mode: CatalogPoolMode) {
   if (!props.disabled) return undefined
-  return `${mode === 'all' ? '全部池' : '游戏配置池'}：${lockedTitle}`
+  return `${mode === 'all' ? '全部池' : '游戏配置池'}：${lockedTitle.value}`
 }
 </script>
 

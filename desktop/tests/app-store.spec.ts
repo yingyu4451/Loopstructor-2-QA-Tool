@@ -467,4 +467,116 @@ describe('desktop application store', () => {
     expect(applyUpdate).toHaveBeenCalledOnce()
     expect(useUiStore().confirmDialog).toBeUndefined()
   })
+
+  it('loads cached catalog and run data while the game is disconnected', async () => {
+    const readDataCache = vi.fn(async () => ({
+      available: true,
+      updatedAtUtc: '2026-12-29T04:30:00Z',
+      sourceKind: 'game',
+      sourceRoot: 'C:\\Games\\One',
+      buildLabel: '1.493',
+      entries: {
+        'cheat.queryCatalog': { vehicles: [{ id: 'Shell_L1', name: '猎犬 T-05' }], relics: [{ id: 'R1', name: '遗物' }] },
+        'cheat.queryState': { enabled: true, ownedConsumables: [{ disposableId: 'D1', count: 2 }] },
+        'cheat.queryVehicles': { vehicles: [{ vehicleId: 7, name: '猎犬 T-05' }] },
+        'cheat.queryEnemies': { enemies: [{ runtimeId: 9, name: '普通杂鱼' }] },
+        'cheat.queryGameLanguages': { current: 0, languages: [{ value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' }] },
+        'cheat.queryRunEvents': { inRun: true, libraries: [] },
+        'flow.readProgress': { available: true, progress: { segmentId: 'S1' } },
+        'automation.querySetup': { modes: [], characters: [] },
+      },
+    }))
+    window.loopstructorDesktop = { readDataCache } as unknown as DesktopApi
+    const store = useAppStore()
+    const disconnected = snapshot()
+    disconnected.connection.trusted = false
+    store.applySnapshot(disconnected)
+    store.initialized = true
+
+    store.afterSnapshotApplied(false)
+    await vi.waitFor(() => expect(store.cacheActive).toBe(true))
+
+    expect(readDataCache).toHaveBeenCalledOnce()
+    expect(store.catalogItems('vehicles')).toEqual([{ id: 'Shell_L1', name: '猎犬 T-05' }])
+    expect(store.cheatState).toMatchObject({ enabled: true })
+    expect(store.vehicles).toHaveLength(1)
+    expect(store.enemies).toHaveLength(1)
+    expect(store.gameLanguage).toBe(0)
+    expect(store.runEventsCatalog).toMatchObject({ inRun: true })
+    expect(store.flowProgress).toMatchObject({ available: true })
+    expect(store.automationSetup).toEqual({ modes: [], characters: [] })
+    expect(store.cheatEnabled).toBe(false)
+
+    store.applySnapshot(disconnected)
+    expect(store.cheatState).toMatchObject({ enabled: true })
+    expect(readDataCache).toHaveBeenCalledOnce()
+  })
+
+  it('does not send live cheat commands when only cached data is available', async () => {
+    const cheatCommand = vi.fn()
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    const disconnected = snapshot()
+    disconnected.connection.trusted = false
+    store.applySnapshot(disconnected)
+
+    const result = await store.command('cheat.grantVehicle', { vehicleId: 'Shell_L1' })
+
+    expect(result).toBeUndefined()
+    expect(cheatCommand).not.toHaveBeenCalled()
+    expect(useUiStore().activeToast?.kind).toBe('warning')
+  })
+
+  it('warms every cached page query after a connection', async () => {
+    const languageData = { current: 0, languages: [{ value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' }] }
+    const setup = { success: true, message: '', data: { modes: [{ id: 'm' }], characters: [] } }
+    const flow = { available: true, progress: { segmentId: 'S1' } }
+    const cheatCommand = vi.fn(async (command: string) => ({
+      success: true,
+      message: '',
+      data: command === 'cheat.queryCatalog' ? { vehicles: [{ id: 'V1' }] }
+        : command === 'cheat.queryState' ? { enabled: true }
+          : command === 'cheat.queryVehicles' ? { vehicles: [{ vehicleId: 1 }] }
+            : command === 'cheat.queryEnemies' ? { enemies: [{ runtimeId: 2 }] }
+              : command === 'cheat.queryGameLanguages' ? languageData
+                : command === 'cheat.queryRunEvents' ? { inRun: true }
+                  : {},
+    }))
+    const queryAutomationSetup = vi.fn(async () => setup)
+    const readFlowProgress = vi.fn(async () => flow)
+    window.loopstructorDesktop = { cheatCommand, queryAutomationSetup, readFlowProgress } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+
+    await store.warmOfflineCache()
+
+    expect(cheatCommand.mock.calls.map(call => call[0])).toEqual([
+      'cheat.queryCatalog', 'cheat.queryState', 'cheat.queryVehicles', 'cheat.queryEnemies', 'cheat.queryGameLanguages', 'cheat.queryRunEvents',
+    ])
+    expect(store.catalogItems('vehicles')).toHaveLength(1)
+    expect(store.cheatState).toMatchObject({ enabled: true })
+    expect(store.vehicles).toHaveLength(1)
+    expect(store.enemies).toHaveLength(1)
+    expect(store.gameLanguage).toBe(0)
+    expect(store.runEventsCatalog).toMatchObject({ inRun: true })
+    expect(store.automationSetup).toEqual(setup.data)
+    expect(store.flowProgress).toEqual(flow)
+    expect(useUiStore().activeToast).toBeUndefined()
+  })
+
+  it('keeps live data when refreshCache is called while connected', async () => {
+    const readDataCache = vi.fn(async () => ({
+      available: true,
+      entries: { 'cheat.queryCatalog': { vehicles: [{ id: 'cached' }] } },
+    }))
+    window.loopstructorDesktop = { readDataCache } as unknown as DesktopApi
+    const store = useAppStore()
+    store.applySnapshot(snapshot())
+    store.catalog = { vehicles: [{ id: 'live' }] }
+
+    await store.refreshCache()
+
+    expect(readDataCache).not.toHaveBeenCalled()
+    expect(store.catalogItems('vehicles')[0].id).toBe('live')
+  })
 })

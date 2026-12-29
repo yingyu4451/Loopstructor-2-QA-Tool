@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { cloneSettings } from '../settings-clone'
-import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry, WishPanelOutcome } from '../types'
+import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, OfflineDataCache, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry, WishPanelOutcome } from '../types'
 import { useUiStore } from './ui'
 
 const persistentCheatOrder: PersistentCheatOption[] = ['baseGodMode', 'mapSkipEnabled', 'enemyIdsVisible', 'enemyBuffsVisible']
@@ -29,6 +29,10 @@ export const useAppStore = defineStore('app', {
     cheatState: undefined as Record<string, any> | undefined,
     vehicles: [] as Record<string, any>[],
     enemies: [] as Record<string, any>[],
+    runEventsCatalog: undefined as Record<string, any> | undefined,
+    dataCache: undefined as OfflineDataCache | undefined,
+    cacheLoadAttempted: false,
+    initialized: false,
     gameLanguages: [] as GameLanguageOption[],
     gameLanguage: undefined as number | undefined,
     gameLanguageError: '',
@@ -58,14 +62,19 @@ export const useAppStore = defineStore('app', {
     settings: (state): ManagerSettings | undefined => state.snapshot?.settings,
     route: (state): RouteKey => state.currentRoute,
     writeLocked: (state): boolean => state.snapshot?.connection.autoplayActive === true,
-    cheatEnabled: (state): boolean => state.cheatState?.enabled === true || state.snapshot?.status?.cheatModeEnabled === true,
+    cheatEnabled: (state): boolean => state.connected && (state.cheatState?.enabled === true || state.snapshot?.status?.cheatModeEnabled === true),
+    cacheActive: (state): boolean => !state.connected && state.dataCache?.available === true,
     catalogItems: (state) => (key: string): CatalogItem[] => (state.catalog?.[key] ?? []) as CatalogItem[],
   },
   actions: {
     async initialize() {
       const ui = useUiStore()
       this.removeHostEvent = window.loopstructorDesktop.onHostEvent((message) => {
-        if (message.event === 'snapshot') this.applySnapshot(message.payload as HostSnapshot)
+        if (message.event === 'snapshot') {
+          const wasConnected = this.connected
+          this.applySnapshot(message.payload as HostSnapshot)
+          this.afterSnapshotApplied(wasConnected)
+        }
         else if (message.event === 'log' && this.snapshot) {
           this.snapshot.logs = [...this.snapshot.logs, message.payload as HostLogEntry].slice(-600)
         } else if (message.event === 'hostExit') {
@@ -80,6 +89,8 @@ export const useAppStore = defineStore('app', {
           this.gameLanguageError = ''
           this.automationSetup = undefined
           this.flowProgress = undefined
+          this.runEventsCatalog = undefined
+          this.dataCache = undefined
           if (this.snapshot && connection) {
             this.snapshot = {
               ...this.snapshot,
@@ -91,7 +102,12 @@ export const useAppStore = defineStore('app', {
         else if (message.event === 'hostDiagnostic') console.warn(message.payload?.message)
       })
       const snapshot = await ui.run(() => window.loopstructorDesktop.getSnapshot())
-      if (snapshot) this.applySnapshot(snapshot)
+      this.initialized = true
+      if (snapshot) {
+        const wasConnected = this.connected
+        this.applySnapshot(snapshot)
+        this.afterSnapshotApplied(wasConnected)
+      }
     },
     applySnapshot(snapshot: HostSnapshot) {
       const becameConnected = !this.connected && snapshot.connection.trusted
@@ -103,7 +119,7 @@ export const useAppStore = defineStore('app', {
       if (!isRouteKey(this.currentRoute)) this.currentRoute = 'game'
       this.snapshot = snapshot
       this.connected = snapshot.connection.trusted
-      if (!snapshot.connection.trusted) {
+      if (!snapshot.connection.trusted && !this.dataCache?.available) {
         this.cheatState = undefined
         this.gameLanguages = []
         this.gameLanguage = undefined
@@ -111,6 +127,89 @@ export const useAppStore = defineStore('app', {
       }
       if (becameConnected && cheatRoutes.has(this.currentRoute)) {
         void this.refreshCheat(false)
+      }
+    },
+    afterSnapshotApplied(wasConnected: boolean) {
+      if (!this.initialized) return
+      if (this.connected) {
+        this.dataCache = undefined
+        this.cacheLoadAttempted = false
+        if (!wasConnected) void this.warmOfflineCache()
+        return
+      }
+      if (wasConnected || !this.cacheLoadAttempted) void this.refreshCache()
+    },
+    applyQueryResponse(command: string, data: any, status?: HostSnapshot['status']) {
+      if (status && this.snapshot) this.snapshot.status = status
+      if (!data || typeof data !== 'object') return
+      if (command === 'cheat.queryCatalog') this.catalog = data
+      else if (command === 'cheat.queryState') this.cheatState = data
+      else if (command === 'cheat.queryVehicles') this.vehicles = Array.isArray(data.vehicles) ? data.vehicles : []
+      else if (command === 'cheat.queryEnemies') this.enemies = Array.isArray(data.enemies) ? data.enemies : []
+      else if (command === 'cheat.queryGameLanguages') this.applyGameLanguageData(data)
+      else if (command === 'cheat.queryRunEvents') this.runEventsCatalog = data
+    },
+    async refreshCache() {
+      this.cacheLoadAttempted = true
+      if (this.connected) return
+      const api = window.loopstructorDesktop
+      if (!api || typeof api.readDataCache !== 'function') return
+      try {
+        const cache = await api.readDataCache()
+        if (this.connected) return
+        if (!cache?.available) {
+          this.dataCache = undefined
+          return
+        }
+        this.dataCache = cache
+        const entries = cache.entries ?? {}
+        if (entries['cheat.queryCatalog']) this.catalog = entries['cheat.queryCatalog']
+        if (entries['cheat.queryState']) this.cheatState = entries['cheat.queryState']
+        const vehicles = entries['cheat.queryVehicles']
+        if (vehicles) this.vehicles = Array.isArray(vehicles.vehicles) ? vehicles.vehicles : []
+        const enemies = entries['cheat.queryEnemies']
+        if (enemies) this.enemies = Array.isArray(enemies.enemies) ? enemies.enemies : []
+        if (entries['cheat.queryGameLanguages']) this.applyGameLanguageData(entries['cheat.queryGameLanguages'])
+        if (entries['cheat.queryRunEvents']) this.runEventsCatalog = entries['cheat.queryRunEvents']
+        if (entries['flow.readProgress']) this.flowProgress = entries['flow.readProgress'] as FlowProgressResponse
+        if (entries['automation.querySetup']) this.automationSetup = entries['automation.querySetup'] as AutomationSetup
+      } catch {
+        // Host 尚未启动或缓存不可读时保持当前界面。
+      }
+    },
+    async warmOfflineCache() {
+      if (!this.connected) return
+      const api = window.loopstructorDesktop
+      if (!api || typeof api.cheatCommand !== 'function') return
+      const commands = cheatRoutes.has(this.currentRoute)
+        ? ['cheat.queryVehicles', 'cheat.queryEnemies', 'cheat.queryGameLanguages', 'cheat.queryRunEvents']
+        : ['cheat.queryCatalog', 'cheat.queryState', 'cheat.queryVehicles', 'cheat.queryEnemies', 'cheat.queryGameLanguages', 'cheat.queryRunEvents']
+      for (const command of commands) {
+        if (!this.connected) return
+        try {
+          const response = await api.cheatCommand(command, {})
+          if (response?.success) this.applyQueryResponse(command, response.data, response.status)
+        } catch {
+          // 某些数据只在特定场景可用（例如事件目录需要进入对局）；失败不影响其它缓存。
+        }
+      }
+      if (!this.connected) return
+      if (typeof api.queryAutomationSetup === 'function') {
+        try {
+          const setup = await api.queryAutomationSetup()
+          if (setup?.success && setup.data) this.automationSetup = setup.data as AutomationSetup
+        } catch {
+          // 连接 Unity Editor 时不支持自动游玩配置。
+        }
+      }
+      if (!this.connected) return
+      if (typeof api.readFlowProgress === 'function') {
+        try {
+          const flow = await api.readFlowProgress()
+          this.flowProgress = flow
+        } catch {
+          // 尚未进入存档时没有流程进度。
+        }
       }
     },
     async setRoute(route: RouteKey) {
@@ -418,8 +517,12 @@ export const useAppStore = defineStore('app', {
       }
     },
     async refreshConnection() {
+      const wasConnected = this.connected
       const snapshot = await useUiStore().run(() => window.loopstructorDesktop.refreshConnection())
-      if (snapshot) this.applySnapshot(snapshot)
+      if (snapshot) {
+        this.applySnapshot(snapshot)
+        this.afterSnapshotApplied(wasConnected)
+      }
     },
     async installUpdate() {
       const ui = useUiStore()
@@ -445,6 +548,10 @@ export const useAppStore = defineStore('app', {
     },
     async command(command: string, args: unknown = {}, announce = true): Promise<ControlResponse | undefined> {
       const ui = useUiStore()
+      if (!this.connected) {
+        if (announce) ui.toast('游戏未连接，当前仅可查看缓存数据。', 'warning')
+        return undefined
+      }
       if (this.writeLocked && mutationCommands.has(command)) {
         ui.toast('自动游玩正在运行；停止现有自动游玩后才能修改游戏。', 'warning')
         return undefined
@@ -453,6 +560,7 @@ export const useAppStore = defineStore('app', {
       if (!response) return undefined
       if (response.status && this.snapshot) this.snapshot.status = response.status
       if (response.success) {
+        this.applyQueryResponse(command, response.data, response.status)
         if (announce && response.message) ui.toast(response.message, 'success')
       } else ui.toast(response.message || '作弊命令执行失败。', 'error')
       return response
@@ -465,6 +573,7 @@ export const useAppStore = defineStore('app', {
       if (announce && catalog?.success && state?.success) useUiStore().toast('作弊目录和当前状态已刷新。', 'success')
     },
     async refreshState(silent = false) {
+      if (!this.connected) return
       let response: ControlResponse | undefined
       if (silent) {
         try {
@@ -475,13 +584,18 @@ export const useAppStore = defineStore('app', {
       } else {
         response = await this.command('cheat.queryState', {}, false)
       }
-      if (response?.success && response.data) this.cheatState = response.data
+      if (response?.success && response.data) {
+        this.cheatState = response.data
+        if (response.status && this.snapshot) this.snapshot.status = response.status
+      }
     },
     async refreshVehicles() {
+      if (!this.connected) return
       const response = await this.command('cheat.queryVehicles', {}, false)
       if (response?.success) this.vehicles = response.data?.vehicles ?? []
     },
     async refreshEnemies() {
+      if (!this.connected) return
       const response = await this.command('cheat.queryEnemies', {}, false)
       if (response?.success) this.enemies = response.data?.enemies ?? []
     },
@@ -537,7 +651,8 @@ export const useAppStore = defineStore('app', {
       return response
     },
     async refreshFlowProgress(announce = false) {
-      if (!this.connected || typeof window.loopstructorDesktop.readFlowProgress !== 'function') {
+      if (!this.connected) return this.flowProgress
+      if (typeof window.loopstructorDesktop.readFlowProgress !== 'function') {
         this.flowProgress = undefined
         return undefined
       }

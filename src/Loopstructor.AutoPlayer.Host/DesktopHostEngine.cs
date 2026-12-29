@@ -20,6 +20,15 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         ContractResolver = new CamelCasePropertyNamesContractResolver(),
         Converters = { new StringEnumConverter(new CamelCaseNamingStrategy()) }
     });
+    private static readonly HashSet<string> CacheableCheatQueries = new(StringComparer.Ordinal)
+    {
+        CheatCommands.QueryCatalog,
+        CheatCommands.QueryState,
+        CheatCommands.QueryVehicles,
+        CheatCommands.QueryEnemies,
+        CheatCommands.QueryGameLanguages,
+        CheatCommands.QueryRunEvents,
+    };
     private const int MaximumLogEntries = 600;
     private readonly Func<string, object?, Task> _emit;
     private readonly CancellationToken _lifetime;
@@ -31,6 +40,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private readonly PipeControlClient _pipeClient = new();
     private readonly LogTailReader _logTail = new();
     private readonly LogTailReader _gameErrorTail = new();
+    private readonly OfflineDataCache _offlineCache;
     private readonly GameUpdateShutdownCoordinator _gameUpdateShutdown = new();
     private readonly List<HostLogEntry> _logs = new();
     private readonly DistributionLayout _distribution;
@@ -97,6 +107,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         dataRoot = Path.GetFullPath(dataRoot);
         _settingsStore = new ManagerSettingsStore(Path.Combine(dataRoot, "manager", "settings.json"));
         _installedSessions = new InstalledControlSessionStore(dataRoot);
+        _offlineCache = new OfflineDataCache(dataRoot);
         _pollLifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         _settings = _settingsStore.Load(out string warning);
         _distribution = DistributionLayout.Locate();
@@ -161,6 +172,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
                 "game.launch" => LaunchGame(),
                 "connection.refresh" => await RefreshConnectionAsync(),
                 "cheat.command" => await SendCheatAsync(parameters),
+                "cache.read" => _offlineCache.Read(),
                 "flow.readProgress" => ReadFlowProgress(),
                 "automation.querySetup" => await QueryAutomationSetupAsync(),
                 "automation.start" => await StartAutomationAsync(),
@@ -451,10 +463,42 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (response.Success && string.Equals(command, CheatCommands.SetEnabled, StringComparison.Ordinal))
             ResetCheatApplicationMarkers();
         if (response.Data != null) InlineVerifiedCatalogIcons(response.Data);
+        if (response.Success && response.Data != null && CacheableCheatQueries.Contains(command))
+            RecordOfflineCache(command, response.Data, editor);
         if (!response.Success || !string.Equals(command, CheatCommands.QueryState, StringComparison.Ordinal))
             AddLog(response.Success ? "cheat" : "error", response.Message);
         await EmitSnapshotAsync();
         return Serialize(response);
+    }
+
+    private void RecordOfflineCache(string entryName, JToken data, bool editor)
+    {
+        if (editor)
+        {
+            TrustedEditorBridgeInstance? instance = _editorTrustedInstance;
+            _offlineCache.Record(
+                "editor",
+                _editorProject?.Path ?? _settings.UnityProjectRoot,
+                (instance?.InstanceId ?? string.Empty) + ":" + (instance?.ProcessId ?? 0).ToString(CultureInfo.InvariantCulture),
+                string.IsNullOrWhiteSpace(instance?.GameVersion)
+                    ? _editorProject?.UnityVersion ?? string.Empty
+                    : instance!.GameVersion,
+                instance?.AssemblySha256 ?? string.Empty,
+                entryName,
+                data);
+            return;
+        }
+
+        string sessionKey = _session?.ProcessInstanceId ?? string.Empty;
+        if (sessionKey.Length == 0) sessionKey = _session?.TicketPath ?? string.Empty;
+        _offlineCache.Record(
+            "game",
+            _game?.GameRoot ?? _settings.GameRoot,
+            sessionKey,
+            _game?.ProductVersion ?? string.Empty,
+            _game?.AssemblySha256 ?? string.Empty,
+            entryName,
+            data);
     }
 
     /// <summary>
@@ -483,7 +527,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
 
         string profilePath = Path.Combine(saveRoot, FlowProgressFileReader.ProfileFileName);
         FlowProgressFileResult result = FlowProgressFileReader.TryRead(profilePath);
-        return Serialize(new
+        JToken payload = Serialize(new
         {
             available = result.Available,
             saveRoot,
@@ -492,6 +536,14 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             reason = result.Reason,
             progress = result.Progress
         });
+        if (result.Available)
+        {
+            RecordOfflineCache(
+                "flow.readProgress",
+                payload,
+                editor: !string.IsNullOrWhiteSpace(_selectedEditorInstanceId));
+        }
+        return payload;
     }
 
     private async Task<JToken> StopAutomationAsync()
@@ -502,6 +554,8 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
     private async Task<JToken> QueryAutomationSetupAsync()
     {
         ControlResponse response = await QueryAutomationSetupCoreAsync();
+        if (response.Success && response.Data != null)
+            RecordOfflineCache("automation.querySetup", response.Data, editor: false);
         return Serialize(response);
     }
 

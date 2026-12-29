@@ -57,7 +57,7 @@ async function setFieldDeleteMode(enabled: boolean, input: CheckboxInput) {
       </header>
       <div class="search-row">
         <label class="input input-bordered search-box"><Search :size="17" /><input v-model="consumableSearch" name="consumable-search" autocomplete="off" aria-label="搜索消耗品" placeholder="搜索消耗品…" /></label>
-        <CatalogPoolSwitch :disabled="store.writeLocked" />
+        <CatalogPoolSwitch :disabled="store.writeLocked || !store.connected" />
       </div>
       <VirtualCatalogGrid :items="consumables" :counts="consumableCounts" :disabled="store.writeLocked || !store.connected" :search-term="consumableSearch" @invoke="grantConsumable" />
       <footer class="fixed-operation-note">{{ consumables.length }} 项 · 点击卡片立即写入背包</footer>
