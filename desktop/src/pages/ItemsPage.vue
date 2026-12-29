@@ -1,18 +1,19 @@
 <script setup lang="ts">
 
 type CheckboxInput = { checked: boolean }
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { MapPin, PackageOpen, Search, Trash2 } from '../icons'
 import { useAppStore } from '../stores/app'
 import { useUiStore } from '../stores/ui'
 import type { CatalogItem } from '../types'
+import { usePageSearch } from '../composables/usePageSearch'
 import CatalogPoolSwitch from '../components/CatalogPoolSwitch.vue'
 import VirtualCatalogGrid from '../components/VirtualCatalogGrid.vue'
 
 const store = useAppStore()
 const ui = useUiStore()
-const consumableSearch = ref('')
-const catapultSearch = ref('')
+const consumableSearch = usePageSearch('consumable')
+const catapultSearch = usePageSearch('catapult')
 
 function filtered(key: string, search: string) {
   const term = search.trim().toLocaleLowerCase()

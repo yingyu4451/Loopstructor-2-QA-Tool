@@ -142,18 +142,18 @@ async function modify() {
   if (!selected.value || !attributeId.value) return
   const command = active.value === 'vehicles' ? 'cheat.modifyVehicle' : 'cheat.modifyEnemy'
   const identity = active.value === 'vehicles'
-    ? { vehicleId: selected.value.vehicleId || selected.value.runtimeId || selected.value.id }
-    : { runtimeId: selected.value.runtimeId || selected.value.id }
+    ? { vehicleId: selected.value.vehicleId ?? selected.value.runtimeId ?? selected.value.id }
+    : { runtimeId: selected.value.runtimeId ?? selected.value.id }
   if (await store.command(command, { ...identity, attributeId: attributeId.value, value: attributeValue.value })) await refresh()
 }
 async function removeVehicle() {
   if (!selected.value) return
-  if (await store.command('cheat.removeVehicle', { vehicleId: selected.value.vehicleId || selected.value.runtimeId })) await refresh()
+  if (await store.command('cheat.removeVehicle', { vehicleId: selected.value.vehicleId ?? selected.value.runtimeId })) await refresh()
 }
 async function setEnchantment() {
   if (!selected.value || !enchantmentId.value || active.value !== 'vehicles') return
   if (await store.command('cheat.setVehicleEnchantment', {
-    vehicleId: selected.value.vehicleId || selected.value.runtimeId || selected.value.id,
+    vehicleId: selected.value.vehicleId ?? selected.value.runtimeId ?? selected.value.id,
     enchantmentId: enchantmentId.value,
     level: Math.max(0, Math.trunc(enchantmentLevel.value)),
   })) await refresh()
@@ -221,7 +221,7 @@ async function setEnchantment() {
       <template v-if="selected">
         <div class="entity-summary">
           <div><span>位置</span><strong>{{ selected.position ? `${selected.position.x} / ${selected.position.y} / ${selected.position.z}` : '-' }}</strong></div>
-          <div><span>运行时 ID</span><strong>{{ selected.runtimeId || selected.vehicleId || '-' }}</strong></div>
+          <div><span>运行时 ID</span><strong>{{ selected.runtimeId ?? selected.vehicleId ?? '-' }}</strong></div>
         </div>
         <div class="form-grid two-columns">
           <label>属性<select v-model="attributeId" class="select select-bordered" name="attribute" autocomplete="off" @change="selectAttribute">

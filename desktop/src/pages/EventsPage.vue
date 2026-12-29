@@ -21,8 +21,14 @@ type RunEventCatalog = {
 
 const store = useAppStore()
 const catalog = ref<RunEventCatalog>()
-const libraryId = ref('')
-const groupId = ref('')
+const libraryId = computed({
+  get: () => store.eventLibraryId,
+  set: (value: string) => { store.eventLibraryId = value },
+})
+const groupId = computed({
+  get: () => store.eventGroupId,
+  set: (value: string) => { store.eventGroupId = value },
+})
 const loading = ref(false)
 const triggering = ref(false)
 const groupOpen = ref(false)

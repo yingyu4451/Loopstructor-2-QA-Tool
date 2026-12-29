@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { mountWithTooltip } from './helpers/mount'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SpawnPage from '../src/pages/SpawnPage.vue'
 import { useAppStore } from '../src/stores/app'
@@ -68,6 +69,67 @@ describe('spawn page draft and positions', () => {
     await openAttributes(second)
     expect((second.get('input[name="spawn-health"]').element as HTMLInputElement).value).toBe('100000')
     expect((second.get('input[name="follow-current-level"]').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('keeps the enemy search and selected enemy after switching away and back', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = {
+      enemies: [
+        crawler,
+        { id: 'Runner', enumName: 'Runner', name: '疾行者', groupKey: '怪物', groupName: '怪物', order: 1 },
+      ],
+    }
+    vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const first = mountPage()
+    await first.get('input[name="enemy-search"]').setValue('触须')
+    await first.get('.pick').trigger('click')
+    first.unmount()
+
+    const second = mountPage()
+    expect((second.get('input[name="enemy-search"]').element as HTMLInputElement).value).toBe('触须')
+    expect(second.get('.spawn-editor .section-heading p').text()).toBe('触须缚爆虫')
+    second.unmount()
+  })
+
+  it('keeps manual coordinates, including edits to captured points, after switching away and back', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.catalog = { enemies: [crawler] }
+    store.cheatState = { spawnPointCapture: { state: 'idle', points: [{ pointId: 'point-1', x: 1, y: 2, z: 3 }] } }
+    vi.spyOn(store, 'command').mockResolvedValue({ success: true } as never)
+
+    const first = mountPage()
+    await buttonByText(first, '添加位置').trigger('click')
+    let coordinates = first.findAll('.coordinate-row input')
+    expect(coordinates).toHaveLength(6)
+    // 手动点在后，游戏内选点在前。
+    await coordinates[0].setValue('9')
+    await coordinates[3].setValue('11')
+    await coordinates[4].setValue('12')
+    await coordinates[5].setValue('13')
+    first.unmount()
+
+    const second = mountPage()
+    coordinates = second.findAll('.coordinate-row input')
+    // 重进页面后手动点排在前，选点排在后；两者都保留用户手改的坐标。
+    expect(coordinates.map((input) => (input.element as HTMLInputElement).value)).toEqual(['11', '12', '13', '9', '2', '3'])
+
+    store.cheatState = {
+      spawnPointCapture: {
+        state: 'idle',
+        points: [
+          { pointId: 'point-1', x: 1, y: 2, z: 3 },
+          { pointId: 'point-2', x: 4, y: 5, z: 6 },
+        ],
+      },
+    }
+    await flushPromises()
+    coordinates = second.findAll('.coordinate-row input')
+    expect(coordinates).toHaveLength(9)
+    expect(coordinates.slice(6).map((input) => (input.element as HTMLInputElement).value)).toEqual(['4', '5', '6'])
+    second.unmount()
   })
 
   it('sends only spawn points that have complete coordinates', async () => {

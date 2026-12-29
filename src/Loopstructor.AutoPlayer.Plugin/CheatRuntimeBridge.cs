@@ -29,7 +29,6 @@ internal sealed class CheatRuntimeBridge
     private const int MaxTotalSpawnCount = 50;
     private const float DefaultSpawnRadius = 6f;
     private const float MaxSpawnRadius = 50f;
-    private const float MinimumSpawnSpacing = 1.5f;
     private const int SpawnPositionAttemptCount = 24;
     private const int CatalogIconSize = 48;
     private const float EnemyOverlayRefreshInterval = 0.5f;
@@ -1447,7 +1446,6 @@ internal sealed class CheatRuntimeBridge
                 ["maxTotalSpawnCount"] = MaxTotalSpawnCount,
                 ["defaultSpawnRadius"] = DefaultSpawnRadius,
                 ["maxSpawnRadius"] = MaxSpawnRadius,
-                ["minimumSpawnSpacing"] = MinimumSpawnSpacing,
                 ["maxEnemyLevel"] = 200,
                 ["maxCoordinateMagnitude"] = MaxCoordinateMagnitude
             }
@@ -3796,16 +3794,7 @@ internal sealed class CheatRuntimeBridge
             {
                 return CheatExecutionResult.Fail(positionReason, "INVALID_SPAWN_POSITION");
             }
-            if (!TryCreateDistributedSpawnPositions(
-                    center.Position,
-                    countPerPoint,
-                    spawnRadius,
-                    out List<Vector3> positions,
-                    out positionReason))
-            {
-                return CheatExecutionResult.Fail(positionReason, "SPAWN_AREA_TOO_SMALL");
-            }
-            spawnPositions.AddRange(positions);
+            spawnPositions.AddRange(CreateSpawnPositions(center.Position, countPerPoint, spawnRadius));
         }
 
         object aiId = ParseEnum(_aiIdType!, enemyId, "怪物类型");
@@ -3952,14 +3941,13 @@ internal sealed class CheatRuntimeBridge
             ["requestedLevel"] = requestedLevel,
             ["levelSource"] = levelSource,
             ["spawnRadius"] = spawnRadius,
-            ["minimumSpacing"] = MinimumSpawnSpacing,
             ["enemies"] = created,
             ["attributeOverrides"] = BuildSpawnAttributeRequest(attributeOverrides),
             ["attributeWarnings"] = attributeWarnings,
             ["countedInActiveWave"] = activeWave,
             ["failureReason"] = failureReason
         };
-        string message = $"已在 {spawnCenters.Count} 个位置按关卡属性等级 {level + 1} 分散生成 {created.Count}/{count} 个 {enemyId}。";
+        string message = $"已在 {spawnCenters.Count} 个位置按关卡属性等级 {level + 1} 生成 {created.Count}/{count} 个 {enemyId}。";
         if (attributeWarnings.Count > 0) message += " " + attributeWarnings[0];
         if (created.Count == count) return CheatExecutionResult.Changed(message, data);
         return created.Count > 0
@@ -7758,25 +7746,16 @@ internal sealed class CheatRuntimeBridge
         return result;
     }
 
-    private bool TryCreateDistributedSpawnPositions(
+    private List<Vector3> CreateSpawnPositions(
         Vector3 center,
         int count,
-        float radius,
-        out List<Vector3> positions,
-        out string reason)
+        float radius)
     {
-        positions = new List<Vector3>(count);
+        List<Vector3> positions = new(count);
         if (count == 1)
         {
             positions.Add(new Vector3(center.x, center.y, 0f));
-            reason = string.Empty;
-            return true;
-        }
-
-        if (radius <= 0f || radius * 2f < MinimumSpawnSpacing)
-        {
-            reason = $"生成 {count} 个怪物时，分散半径必须足以保持至少 {MinimumSpawnSpacing:0.##} 的间距。";
-            return false;
+            return positions;
         }
 
         int seed = unchecked(Environment.TickCount
@@ -7784,10 +7763,11 @@ internal sealed class CheatRuntimeBridge
                              ^ center.x.GetHashCode()
                              ^ (center.y.GetHashCode() * 31));
         System.Random random = new(seed);
-        float minimumDistanceSquared = MinimumSpawnSpacing * MinimumSpawnSpacing;
         for (int index = 0; index < count; index++)
         {
-            bool found = false;
+            // 游戏内怪物允许重叠；随机取点只为在半径内自然分布，不再做最小间距筛选。
+            // 候选点越界时回退到已校验的生成中心，半径再小也不会因“无法分散”而失败。
+            Vector3 position = new(center.x, center.y, 0f);
             for (int attempt = 0; attempt < SpawnPositionAttemptCount; attempt++)
             {
                 double angle = random.NextDouble() * Math.PI * 2d;
@@ -7797,28 +7777,13 @@ internal sealed class CheatRuntimeBridge
                     center.y + (float)(Math.Sin(angle) * distance),
                     0f);
                 if (!TryValidateSpawnPosition(candidate, out _)) continue;
-
-                bool overlaps = positions.Any(position =>
-                {
-                    float deltaX = position.x - candidate.x;
-                    float deltaY = position.y - candidate.y;
-                    return deltaX * deltaX + deltaY * deltaY < minimumDistanceSquared;
-                });
-                if (overlaps) continue;
-
-                positions.Add(candidate);
-                found = true;
+                position = candidate;
                 break;
             }
-
-            if (found) continue;
-            positions.Clear();
-            reason = $"无法在所选区域内分散放置 {count} 个怪物。请增大生成半径，或将生成中心移到离地图边缘更远的位置。";
-            return false;
+            positions.Add(position);
         }
 
-        reason = string.Empty;
-        return true;
+        return positions;
     }
 
     private static void NormalizeEnemyLayer(GameObject gameObject, int enemyLayer)

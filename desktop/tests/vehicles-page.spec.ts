@@ -61,6 +61,27 @@ describe('vehicle catalog presentation', () => {
     expect(wrapper.get('.fetter-chip').attributes('title')).toBe('高爆')
   })
 
+  it('keeps vehicle and enchantment searches after switching away and back', async () => {
+    const store = useAppStore()
+    store.catalog = {
+      vehicles: [{ ...vehicle('Shell_HighExplosive_L1', 1, ''), name: '高爆弹' }],
+      enchantments: [{ id: 'Fetter_Explode', enumName: 'Fetter_Explode', name: '高爆附魔' }],
+    }
+    const first = mountWithTooltip(VehiclesPage, {
+      global: { stubs: { CatalogCard: true, VirtualCatalogGrid: true } },
+    })
+    await first.get('input[name="vehicle-search"]').setValue('高爆')
+    await first.get('input[name="enchantment-search"]').setValue('附魔')
+    first.unmount()
+
+    const second = mountWithTooltip(VehiclesPage, {
+      global: { stubs: { CatalogCard: true, VirtualCatalogGrid: true } },
+    })
+    expect((second.get('input[name="vehicle-search"]').element as HTMLInputElement).value).toBe('高爆')
+    expect((second.get('input[name="enchantment-search"]').element as HTMLInputElement).value).toBe('附魔')
+    second.unmount()
+  })
+
   it('shows each family built-in fetters as icons on the right edge of its card', () => {
     const store = useAppStore()
     const explode = { id: 'Explode', name: '高爆', iconDataUrl: 'data:image/png;base64,AA==' }

@@ -78,6 +78,27 @@ public sealed class GameplayEnemyCatalogContractTests
     }
 
     [Fact]
+    public void SpawnPositions_AllowOverlapAndNeverFailForSmallRadii()
+    {
+        string source = ReadBridgeSource();
+        Assert.DoesNotContain("MinimumSpawnSpacing", source);
+        Assert.DoesNotContain("minimumSpacing", source);
+        Assert.DoesNotContain("无法在所选区域内分散放置", source);
+        Assert.DoesNotContain("SPAWN_AREA_TOO_SMALL", source);
+
+        string spawn = ExtractMethod(source, "SpawnEnemy");
+        Assert.Contains("CreateSpawnPositions(center.Position, countPerPoint, spawnRadius)", spawn);
+        Assert.DoesNotContain("TryCreateDistributedSpawnPositions", spawn);
+
+        string create = ExtractMethod(source, "CreateSpawnPositions", "List<Vector3> CreateSpawnPositions(");
+        Assert.Contains("Vector3 position = new(center.x, center.y, 0f);", create);
+        Assert.Contains("positions.Add(position);", create);
+        Assert.DoesNotContain("overlaps", create);
+        Assert.DoesNotContain("minimum", create);
+        Assert.DoesNotContain("radius <=", create);
+    }
+
+    [Fact]
     public void Spawn_TurnsBattleOnAndPreparesTheMonsterForCombat()
     {
         string source = ReadBridgeSource();

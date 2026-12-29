@@ -60,6 +60,28 @@ describe('item catalog presentation', () => {
     expect(command).toHaveBeenCalledWith('cheat.grantDisposable', { disposableId: '通灵站点改造', count: 1 })
     expect(refreshState).toHaveBeenCalledTimes(2)
   })
+
+  it('keeps both search terms after switching away and back', async () => {
+    const store = useAppStore()
+    store.catalog = {
+      disposables: [item('Potion_Heal', '修复凝胶'), item('Potion_Guard', '护甲凝胶')],
+      catapultPoints: [item('Catapult_Power', '能量弹射点'), item('Catapult_Plain', '普通弹射点')],
+    }
+    const first = mountWithTooltip(ItemsPage, {
+      global: { stubs: { VirtualCatalogGrid: true } },
+    })
+    await first.get('input[name="consumable-search"]').setValue('修复')
+    await first.get('input[name="catapult-search"]').setValue('能量')
+    first.unmount()
+
+    const second = mountWithTooltip(ItemsPage, {
+      global: { stubs: { VirtualCatalogGrid: true } },
+    })
+    expect((second.get('input[name="consumable-search"]').element as HTMLInputElement).value).toBe('修复')
+    expect((second.get('input[name="catapult-search"]').element as HTMLInputElement).value).toBe('能量')
+    expect(second.text()).toContain('1 项 · 点击卡片立即写入背包')
+    second.unmount()
+  })
 })
 
 function item(id: string, name: string) {

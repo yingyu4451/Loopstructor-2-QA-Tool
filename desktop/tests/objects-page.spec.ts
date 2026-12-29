@@ -183,6 +183,51 @@ describe('objects page', () => {
     expect(wrapper.get('.entity-editor h2').text()).toContain('暗影裂隙')
   })
 
+  it('modifies the first vehicle when its runtime ID is zero', async () => {
+    const initial = vehicle({ vehicleId: 0, name: '首辆战车' })
+    const updated = vehicle({
+      vehicleId: 0,
+      name: '首辆战车',
+      attributes: [{ id: 'attack', name: '攻击力', baseValue: 350, value: 350 }],
+    })
+    const cheatCommand = vi.fn(async (command: string) => {
+      if (command === 'cheat.modifyVehicle') return { success: true, message: '已修改', data: {} }
+      if (command === 'cheat.queryVehicles') return { success: true, message: '', data: { vehicles: [updated] } }
+      return { success: true, message: '', data: {} }
+    })
+    window.loopstructorDesktop = { cheatCommand } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = snapshot()
+    store.connected = true
+    store.vehicles = [initial, vehicle({ vehicleId: 1, name: '第二辆战车' })]
+    store.catalog = { vehicles: [], enchantments: [{ id: 'Explode', name: '高爆', enumName: 'Explode' }] }
+
+    const wrapper = mountPage()
+    await wrapper.get('.entity-table > button').trigger('click')
+    expect(wrapper.get('.entity-editor h2').text()).toContain('首辆战车')
+    expect(wrapper.get('.entity-summary').text()).toContain('0')
+
+    await wrapper.get('input[name="attribute-value"]').setValue('350')
+    await wrapper.get('.entity-editor button.btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.modifyVehicle', expect.objectContaining({
+      vehicleId: 0,
+      attributeId: 'attack',
+      value: 350,
+    }))
+    expect(wrapper.get('.entity-table > button').classes()).toContain('active')
+
+    await wrapper.get('input[name="enchantment-level"]').setValue('2')
+    await wrapper.get('.enchantment-editor button').trigger('click')
+    await flushPromises()
+    expect(cheatCommand).toHaveBeenCalledWith('cheat.setVehicleEnchantment', expect.objectContaining({
+      vehicleId: 0,
+      enchantmentId: 'Explode',
+      level: 2,
+    }))
+  })
+
   it('exposes summon behaviour attributes separately and modifies them by their own id', async () => {
     const initial = vehicle({
       attributes: [

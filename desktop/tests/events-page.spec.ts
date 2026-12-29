@@ -276,4 +276,43 @@ describe('event trigger page', () => {
     expect(lastBoundary.defaultPrevented).toBe(true)
     expect((group.element as HTMLSelectElement).value).toBe('group_a2')
   })
+
+  it('keeps the selected event library and group after switching away and back', async () => {
+    const store = useAppStore()
+    store.connected = true
+    store.snapshot = snapshot()
+    const multiple = catalog({
+      libraries: [
+        {
+          id: 'library_a',
+          current: true,
+          groups: [
+            { id: 'group_a1', maxTriggersPerRun: 1, canEnter: true, events: [] },
+            { id: 'group_a2', maxTriggersPerRun: 1, canEnter: true, events: [] },
+          ],
+        },
+        {
+          id: 'library_b',
+          current: false,
+          groups: [
+            { id: 'group_b1', maxTriggersPerRun: 1, canEnter: true, events: [] },
+            { id: 'group_b2', maxTriggersPerRun: 1, canEnter: true, events: [] },
+          ],
+        },
+      ],
+    })
+    vi.spyOn(store, 'command').mockResolvedValue(response(multiple))
+
+    const first = mountWithTooltip(EventsPage)
+    await flushPromises()
+    await first.get('select[name="event-library"]').setValue('library_b')
+    await first.get('select[name="event-group"]').setValue('group_b2')
+    first.unmount()
+
+    const second = mountWithTooltip(EventsPage)
+    await flushPromises()
+    expect((second.get('select[name="event-library"]').element as HTMLSelectElement).value).toBe('library_b')
+    expect((second.get('select[name="event-group"]').element as HTMLSelectElement).value).toBe('group_b2')
+    second.unmount()
+  })
 })

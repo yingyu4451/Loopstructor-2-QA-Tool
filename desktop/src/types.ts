@@ -4,6 +4,7 @@ export type SkinId = 'skyspine'
 export type CatalogPoolMode = 'all' | 'configured'
 export type WishPanelOutcome = 'none' | 'win' | 'lose'
 export type PersistentCheatOption = 'baseGodMode' | 'mapSkipEnabled' | 'enemyIdsVisible' | 'enemyBuffsVisible'
+export type PageSearchKey = 'vehicle' | 'enchantment' | 'consumable' | 'catapult' | 'relic' | 'enemy'
 
 export interface SpawnPointDraft {
   id: string

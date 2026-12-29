@@ -3,12 +3,16 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BugPlay, Crosshair, Plus, Search, Settings, Trash2 } from '../icons'
 import { useAppStore } from '../stores/app'
 import type { CatalogItem, SpawnPointDraft } from '../types'
+import { usePageSearch } from '../composables/usePageSearch'
 import VirtualCatalogGrid from '../components/VirtualCatalogGrid.vue'
 
 const store = useAppStore()
 const createId = () => crypto.randomUUID()
-const search = ref('')
-const selected = ref<CatalogItem>()
+const search = usePageSearch('enemy')
+const selected = computed(() => {
+  const id = store.spawnSelectedEnemyId
+  return id ? store.catalogItems('enemies').find((item) => item.id === id) : undefined
+})
 const draft = store.spawnDraft
 const points = computed(() => store.spawnDraft.points)
 const showAttributes = ref(false)
@@ -59,14 +63,23 @@ async function capture() {
 function syncCapturedPoints(capture: Record<string, any>) {
   const incoming = Array.isArray(capture.points) ? capture.points : []
   const manual = points.value.filter((point) => !point.pointId)
-  const captured = incoming.map((point: any): SpawnPointDraft => ({
-    id: `captured-${point.pointId || point.id}`,
-    pointId: String(point.pointId || point.id || ''),
-    x: Number(point.x || 0),
-    y: Number(point.y || 0),
-    z: Number(point.z || 0),
-  })).filter((point: SpawnPointDraft) => point.pointId)
+  const existing = new Map(points.value.filter((point) => point.pointId).map((point) => [point.pointId, point]))
+  const captured = incoming.map((point: any): SpawnPointDraft => {
+    const pointId = String(point.pointId || point.id || '')
+    // 已同步过的点保留用户手改的坐标，避免刷新状态或重进页面时回到游戏原始位置。
+    const previous = existing.get(pointId)
+    return {
+      id: previous?.id ?? `captured-${pointId}`,
+      pointId,
+      x: previous ? previous.x : Number(point.x || 0),
+      y: previous ? previous.y : Number(point.y || 0),
+      z: previous ? previous.z : Number(point.z || 0),
+    }
+  }).filter((point: SpawnPointDraft) => point.pointId)
   store.spawnDraft.points = [...manual, ...captured]
+}
+function selectEnemy(item: CatalogItem) {
+  store.spawnSelectedEnemyId = item.id
 }
 async function removePoint(point: SpawnPointDraft) {
   if (point.pointId) {
@@ -154,7 +167,7 @@ onBeforeUnmount(() => {
   <div class="spawn-workspace" :class="{ mutationLocked: store.writeLocked }">
     <section class="card spawn-catalog mechanical-section">
       <label class="input input-bordered search-box"><Search :size="17" /><input v-model="search" name="enemy-search" autocomplete="off" aria-label="搜索敌人" placeholder="搜索敌人中文名或枚举…" /></label>
-      <VirtualCatalogGrid :items="enemies" :selected-ids="selected ? [selected.id] : []" :disabled="store.writeLocked" :search-term="search" @invoke="(_button, item) => selected = item" />
+      <VirtualCatalogGrid :items="enemies" :selected-ids="selected ? [selected.id] : []" :disabled="store.writeLocked" :search-term="search" @invoke="(_button, item) => selectEnemy(item)" />
     </section>
     <section class="card spawn-editor mechanical-section">
       <header class="section-heading"><div><h2>生成敌人</h2><p>{{ selected?.name || selected?.enumName || '先从左侧选择敌人' }}</p></div></header>

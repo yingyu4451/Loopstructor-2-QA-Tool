@@ -4,6 +4,7 @@ import { ImageOff, Plus, Search, Sparkles, TrainFront, Trash2 } from '../icons'
 import { useAppStore } from '../stores/app'
 import { useUiStore } from '../stores/ui'
 import type { CatalogItem } from '../types'
+import { usePageSearch } from '../composables/usePageSearch'
 import CatalogCard from '../components/CatalogCard.vue'
 import CatalogPoolSwitch from '../components/CatalogPoolSwitch.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -12,8 +13,8 @@ import VirtualCatalogGrid from '../components/VirtualCatalogGrid.vue'
 const store = useAppStore()
 const ui = useUiStore()
 type FetterBadge = NonNullable<CatalogItem['initialFetters']>[number]
-const search = ref('')
-const enchantmentSearch = ref('')
+const search = usePageSearch('vehicle')
+const enchantmentSearch = usePageSearch('enchantment')
 const activeType = ref('all')
 const selectedVehicle = ref<CatalogItem>()
 const count = ref(1)

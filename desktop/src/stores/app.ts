@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { cloneSettings } from '../settings-clone'
-import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, OfflineDataCache, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry, WishPanelOutcome } from '../types'
+import type { AutomationSetup, CatalogItem, CatalogPoolMode, ControlResponse, EditorBridgeInstance, FlowProgressResponse, GameLanguageOption, HostLogEntry, HostSnapshot, ManagerSettings, OfflineDataCache, PageSearchKey, PersistentCheatOption, RouteKey, SaveBackupCatalog, SaveBackupEntry, SaveRestoreResponse, SpawnDraft, StarredSaveActionResponse, StarredSaveEntry, WishPanelOutcome } from '../types'
 import { useUiStore } from './ui'
 
 const persistentCheatOrder: PersistentCheatOption[] = ['baseGodMode', 'mapSkipEnabled', 'enemyIdsVisible', 'enemyBuffsVisible']
@@ -43,6 +43,17 @@ export const useAppStore = defineStore('app', {
     routeInitialized: false,
     connected: false,
     removeHostEvent: undefined as (() => void) | undefined,
+    searchTerms: {
+      vehicle: '',
+      enchantment: '',
+      consumable: '',
+      catapult: '',
+      relic: '',
+      enemy: '',
+    } as Record<PageSearchKey, string>,
+    spawnSelectedEnemyId: '',
+    eventLibraryId: '',
+    eventGroupId: '',
     spawnDraft: {
       followLevel: true,
       level: 1,
