@@ -286,6 +286,7 @@ onBeforeUnmount(() => {
       <p v-else class="language-empty">
         {{ !store.connected ? '连接游戏后读取可用语言。' : (gameLanguageLoading ? '正在读取可用语言。' : (store.gameLanguageError || '当前游戏没有可切换的语言。')) }}
       </p>
+      <p class="language-shortcut-hint">游戏内：<kbd>Ctrl</kbd>+<kbd>A</kbd> 上一种，<kbd>Ctrl</kbd>+<kbd>D</kbd> 下一种</p>
     </section>
 
     <section class="card mechanical-section editor-section">

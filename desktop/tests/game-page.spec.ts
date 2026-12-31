@@ -102,6 +102,11 @@ describe('game page controls', () => {
       '法语 - Français',
       '波兰语 - Język polski',
     ])
+    const shortcutHint = section.get('.language-shortcut-hint').text()
+    expect(shortcutHint).toContain('Ctrl+A')
+    expect(shortcutHint).toContain('上一种')
+    expect(shortcutHint).toContain('Ctrl+D')
+    expect(shortcutHint).toContain('下一种')
     expect((select.element as HTMLSelectElement).value).toBe('5')
 
     await select.setValue('0')
