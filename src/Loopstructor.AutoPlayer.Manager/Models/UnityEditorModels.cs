@@ -49,6 +49,7 @@ public sealed class EditorBridgeConnectionResult
     public string ActiveSaveRoot { get; init; } = string.Empty;
     public int CurrentChapter { get; init; }
     public int CurrentMapLayer { get; init; } = -1;
+    public int? GameLanguage { get; init; }
 
     /// <summary>
     /// 把 Editor Play Mode 上报的存档根与「章-关」写进运行状态。
@@ -56,6 +57,7 @@ public sealed class EditorBridgeConnectionResult
     /// </summary>
     public void ApplyRunStatus(AutoPlayerStatus status)
     {
+        status.GameLanguage = GameLanguage;
         if (RunStatusReady)
         {
             status.ActiveSaveRoot = ActiveSaveRoot;

@@ -267,6 +267,7 @@ internal sealed class AutoPlayController
     private bool _needsProcessRestart;
     private bool _cheatAvailable;
     private bool _cheatModeEnabled;
+    private int? _observedGameLanguage;
     private bool _cheatUsed;
     private bool _enemyIdsVisible;
     private bool _enemyBuffsVisible;
@@ -577,6 +578,14 @@ internal sealed class AutoPlayController
             _cheatAvailable = available;
             _cheatAvailabilityReason = reason ?? string.Empty;
             _cheatCapabilities = capabilities ?? Array.Empty<string>();
+        }
+    }
+
+    internal void SetObservedGameLanguage(int? language)
+    {
+        lock (_sync)
+        {
+            _observedGameLanguage = language;
         }
     }
 
@@ -1071,6 +1080,7 @@ internal sealed class AutoPlayController
                 BaseGodModeEnabled = _baseGodModeEnabled,
                 MapSkipEnabled = MapSkipPatch.Enabled,
                 RewardChestBypassEnabled = RewardChestBypassPatch.IsActive,
+                GameLanguage = _observedGameLanguage,
                 RunIntegrity = _cheatUsed ? "cheat-modified" : "clean",
                 CheatAvailabilityReason = _cheatAvailabilityReason,
                 Timeline = _timeline.ToArray()

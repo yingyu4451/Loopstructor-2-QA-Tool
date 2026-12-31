@@ -1870,6 +1870,9 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
         if (data.Value<bool?>("mapSkipEnabled") is bool mapSkip) _status.MapSkipEnabled = mapSkip;
         if (data.Value<bool?>("rewardChestBypassEnabled") is bool rewardChestBypass)
             _status.RewardChestBypassEnabled = rewardChestBypass;
+        if (data.Value<int?>("gameLanguage") is int gameLanguage) _status.GameLanguage = gameLanguage;
+        if (data["languages"] != null && data.Value<int?>("current") is int currentLanguage)
+            _status.GameLanguage = currentLanguage;
     }
 
     private void ResetSession()
@@ -2066,6 +2069,7 @@ internal sealed class DesktopHostEngine : IAsyncDisposable
             status.BaseGodModeEnabled,
             status.MapSkipEnabled,
             status.RewardChestBypassEnabled,
+            status.GameLanguage,
             status.RunIntegrity,
             status.CheatAvailabilityReason
         });

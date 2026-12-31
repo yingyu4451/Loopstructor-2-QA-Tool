@@ -247,7 +247,14 @@ internal sealed class EditorCheatRuntime : IDisposable
         if (IsAvailable && m_enabled) m_bridge.DrawEnemyOverlays();
     }
 
-    public JObject BuildRunStatus() => EditorRunStatusReader.Build();
+    public JObject BuildRunStatus()
+    {
+        JObject status = EditorRunStatusReader.Build();
+        status["gameLanguage"] = m_bridge.GameLanguage is int gameLanguage
+            ? new JValue(gameLanguage)
+            : JValue.CreateNull();
+        return status;
+    }
 
     public void Dispose()
     {

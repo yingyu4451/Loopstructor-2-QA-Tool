@@ -149,6 +149,20 @@ describe('desktop application store', () => {
     expect(cheatCommand).not.toHaveBeenCalled()
   })
 
+  it('syncs the selected language from host status updates', () => {
+    const store = useAppStore()
+    const initial = snapshot()
+    initial.status = { gameLanguage: 0 } as unknown as HostSnapshot['status']
+    store.applySnapshot(initial)
+    expect(store.gameLanguage).toBe(0)
+
+    const switched = snapshot()
+    switched.status = { gameLanguage: 5 } as unknown as HostSnapshot['status']
+    store.applySnapshot(switched)
+
+    expect(store.gameLanguage).toBe(5)
+  })
+
   it('opens the in-game wish panel through the cheat channel', async () => {
     const cheatCommand = vi.fn(async () => ({
       success: true,

@@ -47,6 +47,7 @@ internal sealed class CheatController : IDisposable
 
         string reason = BuildAvailabilityReason();
         _autoPlay.ConfigureCheat(IsAvailable, reason, _runtime.Capabilities);
+        RefreshObservedGameLanguage();
     }
 
     public bool IsAvailable => _activation.CheatModeAllowed && _baseContractAccepted && _runtime.IsAvailable;
@@ -118,6 +119,8 @@ internal sealed class CheatController : IDisposable
         {
             PollLanguageHotkeys();
         }
+
+        RefreshObservedGameLanguage();
     }
 
     public void DrawEnemyOverlays()
@@ -172,6 +175,11 @@ internal sealed class CheatController : IDisposable
             {
                 _log.LogError("作弊命令执行异常：" + error);
             }
+        }
+
+        if (string.Equals(command, CheatCommands.SetGameLanguage, StringComparison.OrdinalIgnoreCase))
+        {
+            RefreshObservedGameLanguage();
         }
 
         // A multi-step reflection call can change the game before a later step
@@ -431,6 +439,18 @@ internal sealed class CheatController : IDisposable
         {
             _log.LogWarning(
                 "游戏内快捷键 " + keyName + " 执行失败：" + CheatRuntimeBridge.Unwrap(exception).Message);
+        }
+    }
+
+    private void RefreshObservedGameLanguage()
+    {
+        try
+        {
+            _autoPlay.SetObservedGameLanguage(_runtime.GameLanguage);
+        }
+        catch
+        {
+            _autoPlay.SetObservedGameLanguage(null);
         }
     }
 

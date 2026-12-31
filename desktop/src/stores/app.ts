@@ -130,6 +130,11 @@ export const useAppStore = defineStore('app', {
       if (!isRouteKey(this.currentRoute)) this.currentRoute = 'game'
       this.snapshot = snapshot
       this.connected = snapshot.connection.trusted
+      const statusLanguage = snapshot.status?.gameLanguage
+      if (this.connected && typeof statusLanguage === 'number') {
+        this.gameLanguage = statusLanguage
+        this.gameLanguageError = ''
+      }
       if (!snapshot.connection.trusted && !this.dataCache?.available) {
         this.cheatState = undefined
         this.gameLanguages = []

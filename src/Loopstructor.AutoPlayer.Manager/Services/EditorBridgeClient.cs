@@ -64,6 +64,7 @@ public sealed class EditorBridgeClient
                 ActiveSaveRoot = payload.Value<string>("activeSaveRoot") ?? string.Empty,
                 CurrentChapter = payload.Value<int?>("currentChapter") ?? 0,
                 CurrentMapLayer = payload.Value<int?>("currentMapLayer") ?? -1,
+                GameLanguage = payload.Value<int?>("gameLanguage"),
                 Message = payload.Value<string>("message") ?? "Unity Editor 已连接。"
             };
         }

@@ -208,6 +208,8 @@ public sealed class AutoPlayerStatus
     public bool BaseGodModeEnabled { get; set; }
     public bool MapSkipEnabled { get; set; }
     public bool RewardChestBypassEnabled { get; set; }
+    /// <summary>当前游戏语言枚举值；由插件或 Editor 状态轮询同步给工具。</summary>
+    public int? GameLanguage { get; set; }
     public string RunIntegrity { get; set; } = "clean";
     public string CheatAvailabilityReason { get; set; } = string.Empty;
     public IReadOnlyList<TimelineEvent> Timeline { get; set; } = Array.Empty<TimelineEvent>();

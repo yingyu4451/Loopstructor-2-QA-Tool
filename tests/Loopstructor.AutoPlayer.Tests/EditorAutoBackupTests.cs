@@ -23,12 +23,14 @@ public sealed class EditorAutoBackupTests
             RunStatusReady = true,
             ActiveSaveRoot = @"C:\saves\slot_demo-v1",
             CurrentChapter = 3,
-            CurrentMapLayer = 2
+            CurrentMapLayer = 2,
+            GameLanguage = 3
         }.ApplyRunStatus(status);
 
         Assert.Equal(@"C:\saves\slot_demo-v1", status.ActiveSaveRoot);
         Assert.Equal(3, status.CurrentChapter);
         Assert.Equal(2, status.CurrentMapLayer);
+        Assert.Equal(3, status.GameLanguage);
     }
 
     [Fact]
@@ -68,7 +70,8 @@ public sealed class EditorAutoBackupTests
             ["runStatusReady"] = true,
             ["activeSaveRoot"] = @"C:\saves\slot_demo-v1",
             ["currentChapter"] = 3,
-            ["currentMapLayer"] = 2
+            ["currentMapLayer"] = 2,
+            ["gameLanguage"] = 5
         };
         EditorBridgeClient client = new(new HttpClient(new StubHttpMessageHandler(payload.ToString())));
         TrustedEditorBridgeInstance instance = new()
@@ -88,6 +91,7 @@ public sealed class EditorAutoBackupTests
         Assert.Equal(@"C:\saves\slot_demo-v1", result.ActiveSaveRoot);
         Assert.Equal(3, result.CurrentChapter);
         Assert.Equal(2, result.CurrentMapLayer);
+        Assert.Equal(5, result.GameLanguage);
     }
 
     [Fact]

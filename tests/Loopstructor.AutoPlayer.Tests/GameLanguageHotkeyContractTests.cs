@@ -82,6 +82,30 @@ public sealed class GameLanguageHotkeyContractTests
         Assert.Contains("m_hotkeys.LanguageDirectionThisFrame()", editorBridge, StringComparison.Ordinal);
         Assert.Contains("m_bridge.CycleGameLanguage(", editorBridge, StringComparison.Ordinal);
         Assert.Contains("PollLanguageHotkeys();", editorBridge, StringComparison.Ordinal);
+        Assert.Contains("status[\"gameLanguage\"] = m_bridge.GameLanguage", editorBridge, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlayerStatus_ReportsObservedGameLanguage()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        TypeDefinition autoPlay = RequireType(assembly, "Loopstructor.AutoPlayer.Plugin.AutoPlayController");
+        Assert.Contains(autoPlay.Fields, field => field.Name == "_observedGameLanguage");
+        Assert.Contains(autoPlay.Methods, method => method.Name == "SetObservedGameLanguage");
+
+        MethodDefinition snapshot = RequireMethod(autoPlay, "Snapshot");
+        Assert.Contains(Calls(snapshot), call =>
+            call.DeclaringType.FullName == "Loopstructor.AutoPlayer.Core.AutoPlayerStatus" &&
+            call.Name == "set_GameLanguage");
+
+        TypeDefinition controller = RequireType(assembly, ControllerType);
+        Assert.Contains(Calls(RequireMethod(controller, "RefreshObservedGameLanguage")), call =>
+            call.DeclaringType.FullName == "Loopstructor.AutoPlayer.Plugin.AutoPlayController" &&
+            call.Name == "SetObservedGameLanguage");
+        Assert.Contains(Calls(RequireMethod(controller, "Execute")), call =>
+            call.DeclaringType.FullName == ControllerType && call.Name == "RefreshObservedGameLanguage");
+        Assert.Contains(Calls(RequireMethod(controller, "Tick")), call =>
+            call.DeclaringType.FullName == ControllerType && call.Name == "RefreshObservedGameLanguage");
     }
 
     private static AssemblyDefinition ReadPlugin()

@@ -112,11 +112,13 @@ public sealed class DesktopHostEngineSyncTests
         rewardBypass.RewardChestBypassEnabled = true;
         AutoPlayerStatus hitFlash = CreateStatus();
         hitFlash.EnemyHitFlashSeconds = 1.25f;
+        AutoPlayerStatus gameLanguage = CreateStatus();
+        gameLanguage.GameLanguage = 3;
 
         foreach (AutoPlayerStatus changed in new[]
                  {
                      runState, stage, detail, scene, cheatMode,
-                     enemyIds, baseGod, mapSkip, rewardBypass, hitFlash
+                     enemyIds, baseGod, mapSkip, rewardBypass, hitFlash, gameLanguage
                  })
         {
             Assert.NotEqual(expected, DesktopHostEngine.DescribePollStatus(changed));

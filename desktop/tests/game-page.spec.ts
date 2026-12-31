@@ -158,6 +158,42 @@ describe('game page controls', () => {
     expect(cheatCommand.mock.calls.filter((call) => call[0] === 'cheat.setGameLanguage')).toHaveLength(switchCalls.length)
   })
 
+  it('updates the language dropdown when host status reports an in-game switch', async () => {
+    const languages = [
+      { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
+      { value: 1, name: 'English', code: 'en-US', displayName: 'English' },
+      { value: 5, name: 'French', code: 'fr', displayName: 'Français' },
+    ]
+    const cheatCommand = vi.fn(async () => ({
+      success: true,
+      message: '已读取游戏可用语言。',
+      data: { current: 5, languages },
+    }))
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.76',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage)
+    await flushPromises()
+    const select = wrapper.get('select[name="game-language"]')
+    expect((select.element as HTMLSelectElement).value).toBe('5')
+
+    store.applySnapshot({ ...store.snapshot!, status: { gameLanguage: 1 } as never })
+    await nextTick()
+
+    expect((select.element as HTMLSelectElement).value).toBe('1')
+  })
+
   it('queues rapid mouse-wheel changes while a language switch is pending', async () => {
     const languages = [
       { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },

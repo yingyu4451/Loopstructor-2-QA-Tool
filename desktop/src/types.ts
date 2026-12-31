@@ -153,6 +153,7 @@ export interface AutoPlayerStatus {
   baseGodModeEnabled: boolean
   mapSkipEnabled: boolean
   rewardChestBypassEnabled: boolean
+  gameLanguage?: number | null
   lastMessage: string
   currentFps: number
   onePercentLowFps: number
