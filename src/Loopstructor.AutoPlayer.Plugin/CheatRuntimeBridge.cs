@@ -670,7 +670,10 @@ internal sealed class CheatRuntimeBridge
                 return CheatExecutionResult.Fail("当前游戏版本没有语言切换接口。", "GAME_LANGUAGE_UNAVAILABLE");
             }
 
+            // 工具切语言时游戏里已经打开的图鉴/事件界面不会自己重建，切换后补刷一次。
+            GameUiLanguageRefresh.Snapshot languageUiSnapshot = GameUiLanguageRefresh.Capture();
             changeLanguage.Invoke(handler, new object[] { requested.Value });
+            GameUiLanguageRefresh.Refresh(languageUiSnapshot, _warningLogger);
             int? actual = ReadGameLanguage();
             if (actual != requested.Value)
             {
