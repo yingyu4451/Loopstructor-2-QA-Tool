@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Loopstructor.AutoPlayer.Plugin;
 
 /// <summary>
-/// 工具切换游戏语言后，补刷没有监听游戏本地化事件的图鉴详情和普通事件界面。
+/// 工具切换游戏语言后，补刷没有监听游戏本地化事件的图鉴详情、普通事件界面、领取奖励界面和基地升级界面。
 /// 游戏侧源码保持不变，全部通过反射调用现有入口；旧版本缺少成员时跳过，不影响语言切换本身。
 /// </summary>
 internal static class GameUiLanguageRefresh
@@ -21,6 +21,12 @@ internal static class GameUiLanguageRefresh
     private const string StoryTextUtilityTypeName = "MetroTD.UISystem.WaveFunctionStoryTextUtility";
     private const string BattleAttributeConfigTypeName = "MetroTD.BattleSystem.BattleAttributeCfg";
     private const string EnemyMemoryEnumTypeName = "MetroTD.AISystem.EnemyMemoryEnum";
+    private const string RewardPanelTypeName = "MetroTD.RewardSystem.RewardUIPanel";
+    private const string RewardManagerTypeName = "MetroTD.RewardSystem.RewardManager";
+    private const string BaseUiTypeName = "MetroTD.GameModeSystem.Whitebox.RunWhiteboxBaseUI";
+    private const string DisposableManagerTypeName = "MetroTD.DisposableSystem.DisposableManager";
+    private const string SuperModuleManagerTypeName = "MetroTD.SuperModuleSystem.SuperModuleManager";
+    private const string InfoManagerTypeName = "MetroTD.InfoSystem.InfoManager";
     private const string TmpTextTypeName = "TMPro.TMP_Text";
     private const string TextAnimatorTypeName = "Febucci.UI.TextAnimator";
     private const string TextAnimatorPlayerTypeName = "Febucci.UI.TextAnimatorPlayer";
@@ -92,6 +98,24 @@ internal static class GameUiLanguageRefresh
         catch (Exception exception)
         {
             warningLogger?.Invoke("刷新事件界面语言失败：" + Unwrap(exception).Message);
+        }
+
+        try
+        {
+            RefreshRewardPanels(warningLogger);
+        }
+        catch (Exception exception)
+        {
+            warningLogger?.Invoke("刷新领取奖励界面语言失败：" + Unwrap(exception).Message);
+        }
+
+        try
+        {
+            RefreshBaseUpgradePanels(warningLogger);
+        }
+        catch (Exception exception)
+        {
+            warningLogger?.Invoke("刷新基地升级界面语言失败：" + Unwrap(exception).Message);
         }
     }
 
@@ -259,10 +283,169 @@ internal static class GameUiLanguageRefresh
         if (ReadBool(panel, panelType, "m_isTypingStory"))
             InvokeSimple(panel, "CompleteCurrentTyping");
 
+        // 事件选项的 {0} 参数在打开时缓存了旧语言名称，需先更新参数再重建历史记录和选项文本。
+        RefreshNormalEventOfferArguments(panel, panelType);
         RefreshNormalEventTitle(panel, panelType);
         if (!managedError) RefreshNormalEventStoryText(panel, panelType);
         RefreshNormalEventOptionButtons(panel, panelType);
         RefreshNormalEventChoiceLayout(panel, panelType);
+    }
+
+    private static void RefreshNormalEventOfferArguments(Component panel, Type panelType)
+    {
+        Type? optionType = FindType(NormalEventOptionButtonTypeName);
+        object? root = panelType.GetField("m_choiceContentRoot", InstanceMembers)?.GetValue(panel);
+        if (optionType == null || root is not Transform rootTransform) return;
+
+        foreach (Component option in rootTransform.GetComponentsInChildren(optionType, true))
+        {
+            if (option == null) continue;
+            try
+            {
+                object? item = option.GetType().GetField("m_loadedItem", InstanceMembers)?.GetValue(option);
+                if (item != null) RefreshOfferArguments(item);
+            }
+            catch
+            {
+                // 单个选项参数刷新失败不阻断选项文本、剧情或其他选项的刷新。
+            }
+        }
+    }
+
+    /// <summary>按当前语言重建事件选项本地化模板里的道具、遗物或战车名称参数。</summary>
+    private static void RefreshOfferArguments(object item)
+    {
+        object? localized = GetMemberValue(item, "content_New");
+        if (localized == null) return;
+        PropertyInfo? argumentsProperty = localized.GetType().GetProperty("Arguments", InstanceMembers);
+        if (argumentsProperty == null || !argumentsProperty.CanRead) return;
+        if (argumentsProperty.GetValue(localized) is not IList arguments || arguments.Count == 0) return;
+
+        string? name = ResolveOfferName(item);
+        if (!string.IsNullOrEmpty(name)) arguments[0] = name;
+    }
+
+    private static string? ResolveOfferName(object item)
+    {
+        Type itemType = item.GetType();
+        object? disposable = itemType.GetField("offerDisposable", InstanceMembers)?.GetValue(item);
+        if (disposable != null)
+        {
+            string? name = ResolveDisposableName(disposable);
+            if (!string.IsNullOrEmpty(name)) return name;
+        }
+
+        object? relic = itemType.GetField("offerRelic", InstanceMembers)?.GetValue(item);
+        if (relic != null)
+        {
+            Type? managerType = FindType(SuperModuleManagerTypeName);
+            MethodInfo? getDisplayName = managerType?.GetMethods(StaticMembers)
+                .FirstOrDefault(method => method.Name == "GetSuperModuleDisplayName" && method.GetParameters().Length == 1);
+            if (getDisplayName?.Invoke(null, new object?[] { relic }) is string relicName &&
+                !string.IsNullOrEmpty(relicName))
+            {
+                return relicName;
+            }
+        }
+
+        object? vehicle = itemType.GetField("offerVehicleType", InstanceMembers)?.GetValue(item);
+        if (vehicle != null)
+        {
+            Type? infoType = FindType(InfoManagerTypeName);
+            object? info = infoType != null ? GetSingleton(infoType) : null;
+            MethodInfo? getDescription = infoType?.GetMethods(InstanceMembers)
+                .FirstOrDefault(method => method.Name == "GetVehicleDescription" && method.GetParameters().Length == 1);
+            object? description = info != null
+                ? getDescription?.Invoke(info, new object?[] { vehicle })
+                : null;
+            object? name = description != null ? GetMemberValue(description, "name") : null;
+            string vehicleName = ResolveLocalizedText(name);
+            if (!string.IsNullOrEmpty(vehicleName)) return vehicleName;
+        }
+
+        return null;
+    }
+
+    private static string? ResolveDisposableName(object disposable)
+    {
+        Type? managerType = FindType(DisposableManagerTypeName);
+        object? manager = managerType != null ? GetSingleton(managerType) : null;
+        MethodInfo? getData = managerType?.GetMethods(InstanceMembers)
+            .FirstOrDefault(method => method.Name == "GetDisposableData" && method.GetParameters().Length == 1);
+        object? data = manager != null
+            ? getData?.Invoke(manager, new object?[] { disposable })
+            : null;
+        object? name = data != null ? GetMemberValue(data, "name") : null;
+        return ResolveLocalizedText(name);
+    }
+
+    private static void RefreshRewardPanels(Action<string>? warningLogger)
+    {
+        Type? panelType = FindType(RewardPanelTypeName);
+        if (panelType == null) return;
+
+        foreach (Component panel in FindSceneComponents(panelType))
+        {
+            try
+            {
+                if (!panel.gameObject.activeInHierarchy ||
+                    !ReadBool(panel, panelType, "m_enter") ||
+                    CountOf(GetMemberValue(panel, "DisplayedRewards")) == 0 ||
+                    !HasPendingLevelRewards())
+                {
+                    continue;
+                }
+
+                // 复用奖励面板的数据刷新入口：按当前语言重建卡片、车辆名与剩余奖励文字。
+                InvokeSimple(panel, "UpdateImmediately");
+            }
+            catch (Exception exception)
+            {
+                warningLogger?.Invoke("刷新领取奖励界面语言失败：" + Unwrap(exception).Message);
+            }
+        }
+    }
+
+    private static bool HasPendingLevelRewards()
+    {
+        Type? managerType = FindType(RewardManagerTypeName);
+        object? manager = managerType != null ? GetSingleton(managerType) : null;
+        if (manager == null || managerType == null) return false;
+
+        MethodInfo? getPending = managerType.GetMethods(InstanceMembers)
+            .FirstOrDefault(method => method.Name == "GetPendingLevelRewardSettlements" && method.GetParameters().Length == 0);
+        object? settlements = getPending?.Invoke(manager, null);
+        return CountOf(settlements) > 0;
+    }
+
+    private static void RefreshBaseUpgradePanels(Action<string>? warningLogger)
+    {
+        Type? uiType = FindType(BaseUiTypeName);
+        if (uiType == null) return;
+        FieldInfo? openUpgrade = uiType.GetField("m_formalUpgrade", InstanceMembers);
+        MethodInfo? refresh = uiType.GetMethods(InstanceMembers)
+            .FirstOrDefault(method => method.Name == "RefreshFormalUpgrade" && method.GetParameters().Length == 0);
+        if (openUpgrade == null || refresh == null) return;
+
+        foreach (Component ui in FindSceneComponents(uiType))
+        {
+            try
+            {
+                if (openUpgrade.GetValue(ui) is not Component panel ||
+                    panel == null ||
+                    !panel.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                // 复用基地宿主的行数据构建入口，增量重绑当前升级列表和等级/描述/按钮文字。
+                refresh.Invoke(ui, null);
+            }
+            catch (Exception exception)
+            {
+                warningLogger?.Invoke("刷新基地升级界面语言失败：" + Unwrap(exception).Message);
+            }
+        }
     }
 
     private static void RefreshNormalEventTitle(Component panel, Type panelType)
@@ -574,6 +757,21 @@ internal static class GameUiLanguageRefresh
 
     private static int ReadInt(object target, Type type, string name) =>
         type.GetField(name, InstanceMembers)?.GetValue(target) is int value ? value : 0;
+
+    private static int CountOf(object? value)
+    {
+        if (value == null) return 0;
+        if (value is ICollection collection) return collection.Count;
+        return value.GetType().GetProperty("Count", InstanceMembers)?.GetValue(value) is int count ? count : 0;
+    }
+
+    private static object? GetSingleton(Type type)
+    {
+        const BindingFlags StaticHierarchy =
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+        return type.GetProperty("Instance", StaticHierarchy)?.GetValue(null)
+               ?? type.GetField("Instance", StaticHierarchy)?.GetValue(null);
+    }
 
     private static bool ReadBool(object target, Type type, string name) =>
         type.GetField(name, InstanceMembers)?.GetValue(target) is true;

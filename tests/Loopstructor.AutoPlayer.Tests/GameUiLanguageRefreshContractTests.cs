@@ -4,7 +4,7 @@ using Mono.Cecil.Cil;
 namespace Loopstructor.AutoPlayer.Tests;
 
 /// <summary>
-/// 工具切换游戏语言后要补刷游戏里没有监听本地化事件的图鉴和普通事件界面。
+/// 工具切换游戏语言后要补刷游戏里没有监听本地化事件的图鉴、普通事件、领取奖励和基地升级界面。
 /// 所有目标成员都由反射访问，这里固定字符串与调用时序，避免反射名和游戏版本脱节。
 /// </summary>
 public sealed class GameUiLanguageRefreshContractTests
@@ -34,6 +34,12 @@ public sealed class GameUiLanguageRefreshContractTests
                      "MetroTD.UISystem.WaveFunctionStoryTextUtility",
                      "MetroTD.BattleSystem.BattleAttributeCfg",
                      "MetroTD.AISystem.EnemyMemoryEnum",
+                     "MetroTD.RewardSystem.RewardUIPanel",
+                     "MetroTD.RewardSystem.RewardManager",
+                     "MetroTD.GameModeSystem.Whitebox.RunWhiteboxBaseUI",
+                     "MetroTD.DisposableSystem.DisposableManager",
+                     "MetroTD.SuperModuleSystem.SuperModuleManager",
+                     "MetroTD.InfoSystem.InfoManager",
                      "TMPro.TMP_Text",
                      "Febucci.UI.TextAnimator",
                      "Febucci.UI.TextAnimatorPlayer",
@@ -49,6 +55,11 @@ public sealed class GameUiLanguageRefreshContractTests
                      "RefreshStoryPieceLayout", "RefreshStoryPieceTextLayout",
                      "m_choiceContentRoot", "m_loadedItem", "ApplyText",
                      "m_choiceSubmitted", "m_choiceViewRect", "RefreshChoiceLayoutNextFrame",
+                     "offerDisposable", "offerRelic", "offerVehicleType", "Arguments",
+                     "GetDisposableData", "GetSuperModuleDisplayName", "GetVehicleDescription",
+                     "m_enter", "DisplayedRewards", "UpdateImmediately",
+                     "GetPendingLevelRewardSettlements",
+                     "m_formalUpgrade", "RefreshFormalUpgrade",
                      "m_managedCompletion", "m_managedExecute", "GetLocalizedString", "Build",
                      "TryGetEnemyAttributeData", "enemyAttributeName",
                      "healthMax", "attackDamage", "moveSpeed", "attackDistance"
@@ -56,6 +67,38 @@ public sealed class GameUiLanguageRefreshContractTests
         {
             Assert.Contains(expected, strings);
         }
+    }
+
+    [Fact]
+    public void Refresh_RefreshesRewardsAndFormalUpgradesAfterEvents()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        MethodDefinition refresh = RequireMethod(RequireType(assembly, RefreshType), "Refresh");
+        List<Instruction> instructions = refresh.Body.Instructions.ToList();
+
+        int events = FindHelperCall(instructions, "RefreshNormalEventPanels");
+        int rewards = FindHelperCall(instructions, "RefreshRewardPanels");
+        int upgrades = FindHelperCall(instructions, "RefreshBaseUpgradePanels");
+
+        Assert.True(events >= 0, "Refresh must refresh the normal event panels.");
+        Assert.True(rewards > events, "The reward panel must refresh after the normal event panels.");
+        Assert.True(upgrades > rewards, "The base upgrade panels must refresh after the reward panel.");
+    }
+
+    [Fact]
+    public void NormalEvent_RefreshesOfferArgumentsBeforeStoryAndOptionText()
+    {
+        using AssemblyDefinition assembly = ReadPlugin();
+        MethodDefinition panelRefresh = RequireMethod(RequireType(assembly, RefreshType), "RefreshNormalEventPanel");
+        List<Instruction> instructions = panelRefresh.Body.Instructions.ToList();
+
+        int arguments = FindHelperCall(instructions, "RefreshNormalEventOfferArguments");
+        int story = FindHelperCall(instructions, "RefreshNormalEventStoryText");
+        int buttons = FindHelperCall(instructions, "RefreshNormalEventOptionButtons");
+
+        Assert.True(arguments >= 0, "The normal event refresh must rebuild dynamic offer arguments.");
+        Assert.True(story > arguments, "Offer arguments must be refreshed before the story history is rebuilt.");
+        Assert.True(buttons > story, "Option texts must be generated after offer arguments are refreshed.");
     }
 
     [Fact]
@@ -112,6 +155,12 @@ public sealed class GameUiLanguageRefreshContractTests
 
     private static MethodDefinition RequireMethod(TypeDefinition type, string name) =>
         type.Methods.Single(method => method.Name == name);
+
+    private static int FindHelperCall(List<Instruction> instructions, string methodName) =>
+        instructions.FindIndex(instruction =>
+            instruction.Operand is MethodReference method &&
+            method.DeclaringType.FullName == RefreshType &&
+            method.Name == methodName);
 
     private static IEnumerable<TypeDefinition> WithNestedTypes(TypeDefinition type)
     {
