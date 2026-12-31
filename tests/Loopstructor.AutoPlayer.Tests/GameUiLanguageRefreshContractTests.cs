@@ -4,7 +4,7 @@ using Mono.Cecil.Cil;
 namespace Loopstructor.AutoPlayer.Tests;
 
 /// <summary>
-/// 工具切换游戏语言后要补刷游戏里没有监听本地化事件的图鉴、普通事件、领取奖励和基地升级界面。
+/// 工具切换游戏语言后要补刷游戏里没有监听本地化事件的图鉴、普通事件、领取奖励、基地升级和商店界面。
 /// 所有目标成员都由反射访问，这里固定字符串与调用时序，避免反射名和游戏版本脱节。
 /// </summary>
 public sealed class GameUiLanguageRefreshContractTests
@@ -40,6 +40,8 @@ public sealed class GameUiLanguageRefreshContractTests
                      "MetroTD.DisposableSystem.DisposableManager",
                      "MetroTD.SuperModuleSystem.SuperModuleManager",
                      "MetroTD.InfoSystem.InfoManager",
+                     "MetroTD.ShopUI",
+                     "MetroTD.ShopOwnedVehiclePanel",
                      "TMPro.TMP_Text",
                      "Febucci.UI.TextAnimator",
                      "Febucci.UI.TextAnimatorPlayer",
@@ -60,6 +62,8 @@ public sealed class GameUiLanguageRefreshContractTests
                      "m_enter", "DisplayedRewards", "UpdateImmediately",
                      "GetPendingLevelRewardSettlements",
                      "m_formalUpgrade", "RefreshFormalUpgrade",
+                     "m_hasRenderedShopData", "m_runtimeItems", "RenderShopData",
+                     "m_creator", "RefreshVehicles",
                      "m_managedCompletion", "m_managedExecute", "GetLocalizedString", "Build",
                      "TryGetEnemyAttributeData", "enemyAttributeName",
                      "healthMax", "attackDamage", "moveSpeed", "attackDistance"
@@ -70,7 +74,7 @@ public sealed class GameUiLanguageRefreshContractTests
     }
 
     [Fact]
-    public void Refresh_RefreshesRewardsAndFormalUpgradesAfterEvents()
+    public void Refresh_RefreshesRewardsUpgradesAndShopAfterEvents()
     {
         using AssemblyDefinition assembly = ReadPlugin();
         MethodDefinition refresh = RequireMethod(RequireType(assembly, RefreshType), "Refresh");
@@ -79,10 +83,12 @@ public sealed class GameUiLanguageRefreshContractTests
         int events = FindHelperCall(instructions, "RefreshNormalEventPanels");
         int rewards = FindHelperCall(instructions, "RefreshRewardPanels");
         int upgrades = FindHelperCall(instructions, "RefreshBaseUpgradePanels");
+        int shop = FindHelperCall(instructions, "RefreshShopPanels");
 
         Assert.True(events >= 0, "Refresh must refresh the normal event panels.");
         Assert.True(rewards > events, "The reward panel must refresh after the normal event panels.");
         Assert.True(upgrades > rewards, "The base upgrade panels must refresh after the reward panel.");
+        Assert.True(shop > upgrades, "The shop panels must refresh after the base upgrade panels.");
     }
 
     [Fact]

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Loopstructor.AutoPlayer.Plugin;
 
 /// <summary>
-/// 工具切换游戏语言后，补刷没有监听游戏本地化事件的图鉴详情、普通事件界面、领取奖励界面和基地升级界面。
+/// 工具切换游戏语言后，补刷没有监听游戏本地化事件的图鉴详情、普通事件界面、领取奖励界面、基地升级界面和商店界面。
 /// 游戏侧源码保持不变，全部通过反射调用现有入口；旧版本缺少成员时跳过，不影响语言切换本身。
 /// </summary>
 internal static class GameUiLanguageRefresh
@@ -27,6 +27,8 @@ internal static class GameUiLanguageRefresh
     private const string DisposableManagerTypeName = "MetroTD.DisposableSystem.DisposableManager";
     private const string SuperModuleManagerTypeName = "MetroTD.SuperModuleSystem.SuperModuleManager";
     private const string InfoManagerTypeName = "MetroTD.InfoSystem.InfoManager";
+    private const string ShopPanelTypeName = "MetroTD.ShopUI";
+    private const string ShopOwnedVehiclePanelTypeName = "MetroTD.ShopOwnedVehiclePanel";
     private const string TmpTextTypeName = "TMPro.TMP_Text";
     private const string TextAnimatorTypeName = "Febucci.UI.TextAnimator";
     private const string TextAnimatorPlayerTypeName = "Febucci.UI.TextAnimatorPlayer";
@@ -116,6 +118,15 @@ internal static class GameUiLanguageRefresh
         catch (Exception exception)
         {
             warningLogger?.Invoke("刷新基地升级界面语言失败：" + Unwrap(exception).Message);
+        }
+
+        try
+        {
+            RefreshShopPanels(warningLogger);
+        }
+        catch (Exception exception)
+        {
+            warningLogger?.Invoke("刷新商店界面语言失败：" + Unwrap(exception).Message);
         }
     }
 
@@ -444,6 +455,62 @@ internal static class GameUiLanguageRefresh
             catch (Exception exception)
             {
                 warningLogger?.Invoke("刷新基地升级界面语言失败：" + Unwrap(exception).Message);
+            }
+        }
+    }
+
+    private static void RefreshShopPanels(Action<string>? warningLogger)
+    {
+        Type? shopType = FindType(ShopPanelTypeName);
+        if (shopType != null)
+        {
+            foreach (Component shop in FindSceneComponents(shopType))
+            {
+                try
+                {
+                    if (!shop.gameObject.activeInHierarchy ||
+                        !IsOpen(shop, shopType) ||
+                        !ReadBool(shop, shopType, "m_hasRenderedShopData") ||
+                        CountOf(GetMemberValue(shop, "m_runtimeItems")) == 0)
+                    {
+                        continue;
+                    }
+
+                    // 复用当前商品快照重绘货架：重载卡片视图读取当前语言名称，不重新抽货或改动售出状态。
+                    InvokeSimple(shop, "RenderShopData");
+                }
+                catch (Exception exception)
+                {
+                    warningLogger?.Invoke("刷新商店货架语言失败：" + Unwrap(exception).Message);
+                }
+            }
+        }
+
+        Type? ownedVehicleType = FindType(ShopOwnedVehiclePanelTypeName);
+        if (ownedVehicleType == null) return;
+        MethodInfo? refreshVehicles = ownedVehicleType.GetMethods(InstanceMembers)
+            .FirstOrDefault(method => method.Name == "RefreshVehicles" && method.GetParameters().Length == 0);
+        FieldInfo? creator = ownedVehicleType.GetField("m_creator", InstanceMembers);
+        if (refreshVehicles == null || creator == null) return;
+
+        foreach (Component panel in FindSceneComponents(ownedVehicleType))
+        {
+            try
+            {
+                if (!panel.gameObject.activeInHierarchy ||
+                    panel is not MonoBehaviour behaviour ||
+                    !behaviour.isActiveAndEnabled ||
+                    creator.GetValue(panel) == null)
+                {
+                    continue;
+                }
+
+                // 出售页的车主战车网格不监听本地化事件；复用现有增量刷新重载名称并关闭旧悬停详情。
+                refreshVehicles.Invoke(panel, null);
+            }
+            catch (Exception exception)
+            {
+                warningLogger?.Invoke("刷新商店自有战车列表语言失败：" + Unwrap(exception).Message);
             }
         }
     }
