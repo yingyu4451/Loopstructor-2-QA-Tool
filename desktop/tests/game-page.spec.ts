@@ -1,14 +1,22 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountWithTooltip } from './helpers/mount'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamePage from '../src/pages/GamePage.vue'
 import { useAppStore } from '../src/stores/app'
 import type { DesktopApi } from '../src/types'
 
+enableAutoUnmount(afterEach)
+
 function dispatchWheel(element: Element, deltaY: number) {
   const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+  element.dispatchEvent(event)
+  return event
+}
+
+function dispatchShortcut(element: EventTarget, key: string, ctrlKey = true) {
+  const event = new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true })
   element.dispatchEvent(event)
   return event
 }
@@ -198,6 +206,69 @@ describe('game page controls', () => {
       .filter((call) => call[0] === 'cheat.setGameLanguage')
       .map((call) => call[1])).toEqual([{ value: 1 }, { value: 2 }])
     expect((select.element as HTMLSelectElement).value).toBe('2')
+  })
+
+  it('switches the language with Ctrl+A and Ctrl+D shortcuts', async () => {
+    const languages = [
+      { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
+      { value: 1, name: 'English', code: 'en-US', displayName: 'English' },
+      { value: 5, name: 'French', code: 'fr', displayName: 'Français' },
+    ]
+    const cheatCommand = vi.fn(async (command: string, args: { value?: number } = {}) => command === 'cheat.queryGameLanguages'
+      ? { success: true, message: '已读取游戏可用语言。', data: { current: 0, languages } }
+      : { success: true, message: '游戏语言已切换。', data: { current: Number(args.value ?? 0), languages } })
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.76',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage, { attachTo: document.body })
+    await flushPromises()
+    const select = wrapper.get('select[name="game-language"]')
+
+    const next = dispatchShortcut(select.element, 'd')
+    expect(next.defaultPrevented).toBe(true)
+    await flushPromises()
+    expect((select.element as HTMLSelectElement).value).toBe('1')
+    expect(cheatCommand).toHaveBeenLastCalledWith('cheat.setGameLanguage', { value: 1 })
+
+    const previous = dispatchShortcut(window, 'a')
+    expect(previous.defaultPrevented).toBe(true)
+    await flushPromises()
+    expect((select.element as HTMLSelectElement).value).toBe('0')
+    expect(cheatCommand).toHaveBeenLastCalledWith('cheat.setGameLanguage', { value: 0 })
+
+    const languageCalls = () => cheatCommand.mock.calls.filter((call) => call[0] === 'cheat.setGameLanguage')
+    const callsAtBoundary = languageCalls().length
+    const boundary = dispatchShortcut(window, 'a')
+    expect(boundary.defaultPrevented).toBe(true)
+    await flushPromises()
+    expect(languageCalls()).toHaveLength(callsAtBoundary)
+
+    const withoutCtrl = dispatchShortcut(window, 'd', false)
+    expect(withoutCtrl.defaultPrevented).toBe(false)
+    await flushPromises()
+    expect(languageCalls()).toHaveLength(callsAtBoundary)
+
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    try {
+      const editable = dispatchShortcut(input, 'd')
+      expect(editable.defaultPrevented).toBe(false)
+      await flushPromises()
+      expect(languageCalls()).toHaveLength(callsAtBoundary)
+    } finally {
+      input.remove()
+    }
   })
 
   it('opens the in-game wish panel from the launch row', async () => {

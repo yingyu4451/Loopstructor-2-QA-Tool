@@ -115,6 +115,16 @@ type WheelEventLike = {
   preventDefault: () => void
 }
 type WheelSelectLike = { disabled?: boolean }
+type KeyboardShortcutEventLike = {
+  key: string
+  ctrlKey: boolean
+  altKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  target: unknown
+  preventDefault: () => void
+}
+type TextEntryTargetLike = { tagName?: string; isContentEditable?: boolean }
 
 function onGameLanguageChange(event: LanguageChangeEventLike) {
   const target = event.target as { value?: string } | null
@@ -123,16 +133,37 @@ function onGameLanguageChange(event: LanguageChangeEventLike) {
   if (language) void chooseGameLanguage(language)
 }
 
-function cycleGameLanguageWheel(event: WheelEventLike) {
-  const select = event.currentTarget as WheelSelectLike | null
-  if (!select || select.disabled || gameLanguages.value.length <= 1 || event.deltaY === 0) return
+function stepGameLanguage(step: number) {
+  if (gameLanguageDisabled.value || gameLanguages.value.length <= 1) return false
   const current = gameLanguageSelection.value ?? gameLanguage.value
   const index = gameLanguages.value.findIndex((language) => language.value === current)
-  if (index < 0) return
-  const nextIndex = index + (event.deltaY > 0 ? 1 : -1)
-  if (nextIndex < 0 || nextIndex >= gameLanguages.value.length) return
-  event.preventDefault()
+  if (index < 0) return false
+  const nextIndex = index + step
+  if (nextIndex < 0 || nextIndex >= gameLanguages.value.length) return false
   void chooseGameLanguage(gameLanguages.value[nextIndex])
+  return true
+}
+
+function cycleGameLanguageWheel(event: WheelEventLike) {
+  const select = event.currentTarget as WheelSelectLike | null
+  if (!select || select.disabled || event.deltaY === 0) return
+  if (stepGameLanguage(event.deltaY > 0 ? 1 : -1)) event.preventDefault()
+}
+
+function isTextEntryTarget(target: unknown) {
+  const element = target as TextEntryTargetLike | null
+  return element?.tagName === 'INPUT' || element?.tagName === 'TEXTAREA' || element?.isContentEditable === true
+}
+
+function onGameLanguageShortcut(event: KeyboardShortcutEventLike) {
+  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+  if (ui.confirmDialog || ui.promptDialog) return
+  if (gameLanguageDisabled.value || gameLanguages.value.length <= 1 || isTextEntryTarget(event.target)) return
+  const key = event.key.toLowerCase()
+  const step = key === 'a' ? -1 : key === 'd' ? 1 : 0
+  if (step === 0) return
+  event.preventDefault()
+  stepGameLanguage(step)
 }
 
 async function openWishPanel() {
@@ -143,6 +174,7 @@ async function openWishPanel() {
 onMounted(() => {
   void store.refreshEditorInstances()
   void loadGameLanguages()
+  window.addEventListener('keydown', onGameLanguageShortcut)
   editorRefreshTimer = window.setInterval(() => void store.refreshEditorInstances(), 2000)
 })
 watch(() => store.connected, (connected) => {
@@ -153,6 +185,7 @@ watch(gameLanguage, (value) => {
   if (!gameLanguageBusy.value) gameLanguageSelection.value = value
 }, { immediate: true })
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGameLanguageShortcut)
   if (editorRefreshTimer) window.clearInterval(editorRefreshTimer)
 })
 </script>
@@ -241,7 +274,7 @@ onBeforeUnmount(() => {
           name="game-language"
           aria-label="游戏语言"
           autocomplete="off"
-          title="滚轮可切换"
+          title="滚轮或 Ctrl+A / Ctrl+D 切换"
           :value="gameLanguageSelection"
           :disabled="gameLanguageDisabled"
           @change="onGameLanguageChange"
