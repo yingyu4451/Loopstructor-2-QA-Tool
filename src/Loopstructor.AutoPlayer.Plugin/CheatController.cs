@@ -111,6 +111,13 @@ internal sealed class CheatController : IDisposable
         {
             PollHotkeys();
         }
+
+        // 语言快捷键不属于开发者作弊键：无需开启作弊或 F/F1 快捷键，
+        // 但自动游玩期间仍要阻止语言写入。
+        if (!_autoPlay.IsAutoPlayActive)
+        {
+            PollLanguageHotkeys();
+        }
     }
 
     public void DrawEnemyOverlays()
@@ -389,6 +396,33 @@ internal sealed class CheatController : IDisposable
                 _log.LogInfo("游戏内快捷键 " + keyName + "：" + result.Message);
             }
             else
+            {
+                _log.LogDebug("游戏内快捷键 " + keyName + " 未生效：" + result.Message);
+            }
+        }
+        catch (Exception exception)
+        {
+            _log.LogWarning(
+                "游戏内快捷键 " + keyName + " 执行失败：" + CheatRuntimeBridge.Unwrap(exception).Message);
+        }
+    }
+
+    private void PollLanguageHotkeys()
+    {
+        if (!IsAvailable || _autoPlay.IsAutoPlayActive) return;
+        if (!_hotkeys.TryResolve(out _)) return;
+        int direction = _hotkeys.LanguageDirectionThisFrame();
+        if (direction == 0) return;
+
+        string keyName = direction < 0 ? "Ctrl+A" : "Ctrl+D";
+        try
+        {
+            CheatExecutionResult result = _runtime.CycleGameLanguage(direction);
+            if (result.Mutated)
+            {
+                _log.LogInfo("游戏内快捷键 " + keyName + "：" + result.Message);
+            }
+            else if (!result.Success)
             {
                 _log.LogDebug("游戏内快捷键 " + keyName + " 未生效：" + result.Message);
             }

@@ -616,6 +616,44 @@ internal sealed class CheatRuntimeBridge
         }
     }
 
+    /// <summary>按已启用语言的当前顺序切换到上一种或下一种；到达首尾时不循环。</summary>
+    public CheatExecutionResult CycleGameLanguage(int direction)
+    {
+        EnsureAvailable();
+        try
+        {
+            if (!TryReadGameLanguages(out int current, out List<GameLanguageEntry> languages, out _))
+            {
+                return CheatExecutionResult.Fail(BuildGameLanguageUnavailableReason(), "GAME_LANGUAGE_UNAVAILABLE");
+            }
+
+            if (languages.Count <= 1)
+            {
+                return CheatExecutionResult.Ok("当前只有一个可切换的语言。");
+            }
+
+            int index = languages.FindIndex(entry => entry.Value == current);
+            if (index < 0)
+            {
+                return CheatExecutionResult.Fail("当前语言不在已启用语言列表中。", "GAME_LANGUAGE_UNAVAILABLE");
+            }
+
+            int nextIndex = index + Math.Sign(direction);
+            if (nextIndex < 0 || nextIndex >= languages.Count)
+            {
+                return CheatExecutionResult.Ok("已到达可用语言列表的边界。");
+            }
+
+            return SetGameLanguage(new JObject { ["value"] = languages[nextIndex].Value });
+        }
+        catch (Exception exception)
+        {
+            return CheatExecutionResult.Fail(
+                "切换游戏语言失败：" + Unwrap(exception).Message,
+                "GAME_LANGUAGE_SWITCH_FAILED");
+        }
+    }
+
     /// <summary>调用游戏官方设置接口切换语言，并写入游戏设置。</summary>
     public CheatExecutionResult SetGameLanguage(JObject arguments)
     {

@@ -238,6 +238,7 @@ internal sealed class EditorCheatRuntime : IDisposable
         m_bridge.TickRemoveAllRelics();
         m_bridge.TickEnemyOverlays();
         if (m_hotkeysEnabled) PollHotkeys();
+        PollLanguageHotkeys();
         if (MapSkipPatch.Enabled) MapSkipPatch.Tick();
     }
 
@@ -378,6 +379,33 @@ internal sealed class EditorCheatRuntime : IDisposable
                 : m_bridge.ClearEnemies();
             if (result.Success) Debug.Log("[QA EditorBridge] 游戏内快捷键 " + keyName + "：" + result.Message);
             else Debug.Log("[QA EditorBridge] 游戏内快捷键 " + keyName + " 未生效：" + result.Message);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning(
+                "[QA EditorBridge] 游戏内快捷键 " + keyName + " 执行失败：" +
+                CheatRuntimeBridge.Unwrap(exception).Message);
+        }
+    }
+
+    private void PollLanguageHotkeys()
+    {
+        if (!m_hotkeys.TryResolve(out _)) return;
+        int direction = m_hotkeys.LanguageDirectionThisFrame();
+        if (direction == 0) return;
+
+        string keyName = direction < 0 ? "Ctrl+A" : "Ctrl+D";
+        try
+        {
+            CheatExecutionResult result = m_bridge.CycleGameLanguage(direction);
+            if (result.Mutated)
+            {
+                Debug.Log("[QA EditorBridge] 游戏内快捷键 " + keyName + "：" + result.Message);
+            }
+            else if (!result.Success)
+            {
+                Debug.Log("[QA EditorBridge] 游戏内快捷键 " + keyName + " 未生效：" + result.Message);
+            }
         }
         catch (Exception exception)
         {
