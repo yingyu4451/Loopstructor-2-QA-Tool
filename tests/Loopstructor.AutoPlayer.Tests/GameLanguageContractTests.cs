@@ -87,6 +87,7 @@ public sealed class GameLanguageContractTests
         Assert.Equal("English", nativeName.Invoke(null, new object[] { "English" }));
         Assert.Equal("日本語", nativeName.Invoke(null, new object[] { "Japanese" }));
         Assert.Equal("Français", nativeName.Invoke(null, new object[] { "French" }));
+        Assert.Equal("Język polski", nativeName.Invoke(null, new object[] { "Polish" }));
     }
 
     [Fact]

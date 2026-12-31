@@ -842,7 +842,7 @@ internal sealed class CheatRuntimeBridge
         "German" => "Deutsch",
         "Italian" => "Italiano",
         "Korean" => "한국어",
-        "Polish" => "Polski",
+        "Polish" => "Język polski",
         "Portuguese" => "Português",
         "Russian" => "Русский",
         "Spanish" => "Español",

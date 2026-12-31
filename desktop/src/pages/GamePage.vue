@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, FolderOpen, Gamepad2, HeartOutline, MonitorCog, Play, Plug, PlugZap, RefreshCw, ShieldCheck, Trash2, Translate } from '../icons'
+import { FolderOpen, Gamepad2, HeartOutline, MonitorCog, Play, Plug, PlugZap, RefreshCw, ShieldCheck, Trash2, Translate } from '../icons'
 import { useAppStore } from '../stores/app'
 import { useUiStore } from '../stores/ui'
 import EmptyState from '../components/EmptyState.vue'
@@ -21,14 +21,38 @@ const editorInstances = computed(() => {
 })
 const gameLanguages = computed(() => store.gameLanguages)
 const gameLanguage = computed(() => store.gameLanguage)
+const gameLanguageChineseNames: Record<string, string> = {
+  SimplifiedChinese: '简体中文',
+  TraditionalChinese: '繁体中文',
+  English: '英语',
+  Japanese: '日语',
+  Dutch: '荷兰语',
+  French: '法语',
+  German: '德语',
+  Italian: '意大利语',
+  Korean: '韩语',
+  Polish: '波兰语',
+  Portuguese: '葡萄牙语',
+  Russian: '俄语',
+  Spanish: '西班牙语',
+  Swedish: '瑞典语',
+  Turkish: '土耳其语',
+}
+function gameLanguageOptionLabel(language: GameLanguageOption) {
+  const chineseName = gameLanguageChineseNames[language.name] || language.name || language.code || language.displayName
+  return `${chineseName} - ${language.displayName}`
+}
 const gameLanguageLoading = ref(true)
 const gameLanguageBusy = ref(false)
+const gameLanguageSelection = ref<number | undefined>(undefined)
+let queuedGameLanguage: GameLanguageOption | undefined
 const gameLanguageDisabled = computed(() =>
-  !store.connected || store.writeLocked || gameLanguageLoading.value || gameLanguageBusy.value)
+  !store.connected || store.writeLocked || gameLanguageLoading.value)
 const gameLanguageStatus = computed<{ label: string; className: string; title: string }>(() => {
   if (!store.connected) return { label: '未连接', className: '', title: '连接游戏后可切换游戏语言。' }
   if (store.writeLocked) return { label: '自动游玩中', className: 'warning', title: '停止自动游玩后才能切换游戏语言。' }
   if (gameLanguageLoading.value) return { label: '读取中', className: '', title: '正在读取游戏已启用的语言。' }
+  if (gameLanguageBusy.value) return { label: '切换中', className: '', title: '正在切换游戏语言。' }
   if (store.gameLanguageError) return { label: '不可用', className: 'warning', title: store.gameLanguageError }
   if (gameLanguages.value.length === 0) return { label: '不可用', className: '', title: '当前游戏没有可切换的语言。' }
   return { label: '已同步', className: 'online', title: '当前语言已写入游戏设置。' }
@@ -63,13 +87,52 @@ async function loadGameLanguages() {
 }
 
 async function chooseGameLanguage(language: GameLanguageOption) {
-  if (gameLanguageDisabled.value || language.value === store.gameLanguage) return
+  if (gameLanguageDisabled.value) return
+  gameLanguageSelection.value = language.value
+  queuedGameLanguage = language
+  if (gameLanguageBusy.value) return
   gameLanguageBusy.value = true
   try {
-    await store.setGameLanguage(language.value)
+    while (queuedGameLanguage) {
+      const next = queuedGameLanguage
+      queuedGameLanguage = undefined
+      if (!(await store.setGameLanguage(next.value))) {
+        queuedGameLanguage = undefined
+        break
+      }
+    }
   } finally {
+    queuedGameLanguage = undefined
     gameLanguageBusy.value = false
+    gameLanguageSelection.value = store.gameLanguage
   }
+}
+
+type LanguageChangeEventLike = { target: unknown }
+type WheelEventLike = {
+  currentTarget: unknown
+  deltaY: number
+  preventDefault: () => void
+}
+type WheelSelectLike = { disabled?: boolean }
+
+function onGameLanguageChange(event: LanguageChangeEventLike) {
+  const target = event.target as { value?: string } | null
+  if (!target) return
+  const language = gameLanguages.value.find((item) => item.value === Number(target.value ?? ''))
+  if (language) void chooseGameLanguage(language)
+}
+
+function cycleGameLanguageWheel(event: WheelEventLike) {
+  const select = event.currentTarget as WheelSelectLike | null
+  if (!select || select.disabled || gameLanguages.value.length <= 1 || event.deltaY === 0) return
+  const current = gameLanguageSelection.value ?? gameLanguage.value
+  const index = gameLanguages.value.findIndex((language) => language.value === current)
+  if (index < 0) return
+  const nextIndex = index + (event.deltaY > 0 ? 1 : -1)
+  if (nextIndex < 0 || nextIndex >= gameLanguages.value.length) return
+  event.preventDefault()
+  void chooseGameLanguage(gameLanguages.value[nextIndex])
 }
 
 async function openWishPanel() {
@@ -86,6 +149,9 @@ watch(() => store.connected, (connected) => {
   if (connected) void loadGameLanguages()
   else gameLanguageLoading.value = false
 })
+watch(gameLanguage, (value) => {
+  if (!gameLanguageBusy.value) gameLanguageSelection.value = value
+}, { immediate: true })
 onBeforeUnmount(() => {
   if (editorRefreshTimer) window.clearInterval(editorRefreshTimer)
 })
@@ -169,20 +235,20 @@ onBeforeUnmount(() => {
         <div class="heading-with-icon"><Translate :size="21" /><div><h2>游戏语言</h2><p>切换后立即写入游戏设置。</p></div></div>
         <span class="status-badge" :class="gameLanguageStatus.className" :title="gameLanguageStatus.title">{{ gameLanguageStatus.label }}</span>
       </header>
-      <div v-if="gameLanguages.length > 0" class="language-grid" role="group" aria-label="游戏语言">
-        <button
-          v-for="language in gameLanguages"
-          :key="language.value"
-          type="button"
-          class="button compact language-chip"
-          :class="{ active: gameLanguage === language.value }"
-          :aria-pressed="gameLanguage === language.value"
+      <div v-if="gameLanguages.length > 0" class="language-picker">
+        <select
+          class="select select-bordered language-select"
+          name="game-language"
+          aria-label="游戏语言"
+          autocomplete="off"
+          title="滚轮可切换"
+          :value="gameLanguageSelection"
           :disabled="gameLanguageDisabled"
-          @click="chooseGameLanguage(language)"
+          @change="onGameLanguageChange"
+          @wheel="cycleGameLanguageWheel"
         >
-          <Check v-if="gameLanguage === language.value" :size="14" />
-          <span>{{ language.displayName }}</span>
-        </button>
+          <option v-for="language in gameLanguages" :key="language.value" :value="language.value">{{ gameLanguageOptionLabel(language) }}</option>
+        </select>
       </div>
       <p v-else class="language-empty">
         {{ !store.connected ? '连接游戏后读取可用语言。' : (gameLanguageLoading ? '正在读取可用语言。' : (store.gameLanguageError || '当前游戏没有可切换的语言。')) }}

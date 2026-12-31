@@ -1,10 +1,17 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mountWithTooltip } from './helpers/mount'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GamePage from '../src/pages/GamePage.vue'
 import { useAppStore } from '../src/stores/app'
 import type { DesktopApi } from '../src/types'
+
+function dispatchWheel(element: Element, deltaY: number) {
+  const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+  element.dispatchEvent(event)
+  return event
+}
 
 describe('game page controls', () => {
   beforeEach(() => {
@@ -54,14 +61,15 @@ describe('game page controls', () => {
     expect(wrapper.get('.game-language-section').text()).toContain('游戏语言')
   })
 
-  it('switches the in-game language from the game build page', async () => {
+  it('switches the in-game language from a labeled dropdown', async () => {
     const languages = [
       { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
       { value: 5, name: 'French', code: 'fr', displayName: 'Français' },
+      { value: 9, name: 'Polish', code: 'pl', displayName: 'Język polski' },
     ]
-    const cheatCommand = vi.fn(async (command: string) => command === 'cheat.queryGameLanguages'
+    const cheatCommand = vi.fn(async (command: string, args: { value?: number } = {}) => command === 'cheat.queryGameLanguages'
       ? { success: true, message: '已读取游戏可用语言。', data: { current: 5, languages } }
-      : { success: true, message: '游戏语言已切换为 简体中文，并写入游戏设置。', data: { current: 0, languages } })
+      : { success: true, message: '游戏语言已切换，并写入游戏设置。', data: { current: args.value ?? 0, languages } })
     window.loopstructorDesktop = {
       listEditorInstances: vi.fn(async () => []),
       cheatCommand,
@@ -80,17 +88,116 @@ describe('game page controls', () => {
     await flushPromises()
 
     const section = wrapper.get('.game-language-section')
-    const chips = section.findAll('.language-chip')
-    expect(chips).toHaveLength(2)
-    expect(chips[0].text()).toContain('简体中文')
-    expect(chips[1].text()).toContain('Français')
-    expect(chips[1].attributes('aria-pressed')).toBe('true')
+    const select = section.get('select[name="game-language"]')
+    expect(select.findAll('option').map((option) => option.text())).toEqual([
+      '简体中文 - 简体中文',
+      '法语 - Français',
+      '波兰语 - Język polski',
+    ])
+    expect((select.element as HTMLSelectElement).value).toBe('5')
 
-    await chips[0].trigger('click')
+    await select.setValue('0')
     await flushPromises()
 
     expect(cheatCommand).toHaveBeenCalledWith('cheat.queryGameLanguages', {})
     expect(cheatCommand).toHaveBeenCalledWith('cheat.setGameLanguage', { value: 0 })
+  })
+
+  it('switches the language dropdown with the mouse wheel', async () => {
+    const languages = [
+      { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
+      { value: 1, name: 'English', code: 'en-US', displayName: 'English' },
+      { value: 5, name: 'French', code: 'fr', displayName: 'Français' },
+    ]
+    const cheatCommand = vi.fn(async (command: string, args: { value?: number } = {}) => command === 'cheat.queryGameLanguages'
+      ? { success: true, message: '已读取游戏可用语言。', data: { current: 0, languages } }
+      : { success: true, message: '游戏语言已切换。', data: { current: Number(args.value ?? 0), languages } })
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.76',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage)
+    await flushPromises()
+    const select = wrapper.get('select[name="game-language"]')
+    expect((select.element as HTMLSelectElement).value).toBe('0')
+
+    const down = dispatchWheel(select.element, 120)
+    expect(down.defaultPrevented).toBe(true)
+    await flushPromises()
+    expect((select.element as HTMLSelectElement).value).toBe('1')
+    expect(cheatCommand).toHaveBeenLastCalledWith('cheat.setGameLanguage', { value: 1 })
+
+    const up = dispatchWheel(select.element, -120)
+    expect(up.defaultPrevented).toBe(true)
+    await flushPromises()
+    expect((select.element as HTMLSelectElement).value).toBe('0')
+    expect(cheatCommand).toHaveBeenLastCalledWith('cheat.setGameLanguage', { value: 0 })
+
+    const switchCalls = cheatCommand.mock.calls.filter((call) => call[0] === 'cheat.setGameLanguage')
+    const boundary = dispatchWheel(select.element, -120)
+    expect(boundary.defaultPrevented).toBe(false)
+    await flushPromises()
+    expect(cheatCommand.mock.calls.filter((call) => call[0] === 'cheat.setGameLanguage')).toHaveLength(switchCalls.length)
+  })
+
+  it('queues rapid mouse-wheel changes while a language switch is pending', async () => {
+    const languages = [
+      { value: 0, name: 'SimplifiedChinese', code: 'zh', displayName: '简体中文' },
+      { value: 1, name: 'English', code: 'en-US', displayName: 'English' },
+      { value: 2, name: 'Japanese', code: 'ja-JP', displayName: '日本語' },
+    ]
+    let releaseFirst!: () => void
+    const firstPending = new Promise<void>((resolve) => { releaseFirst = resolve })
+    let switchCount = 0
+    const cheatCommand = vi.fn(async (command: string, args: { value?: number } = {}) => {
+      if (command === 'cheat.queryGameLanguages') {
+        return { success: true, message: '已读取游戏可用语言。', data: { current: 0, languages } }
+      }
+      switchCount += 1
+      if (switchCount === 1) await firstPending
+      return { success: true, message: '游戏语言已切换。', data: { current: Number(args.value ?? 0), languages } }
+    })
+    window.loopstructorDesktop = {
+      listEditorInstances: vi.fn(async () => []),
+      cheatCommand,
+    } as unknown as DesktopApi
+    const store = useAppStore()
+    store.snapshot = {
+      protocolVersion: 1,
+      version: '0.6.76',
+      settings: {} as never,
+      connection: { trusted: true, label: '已连接游戏', reason: '', cheatAvailable: true, autoplayActive: false },
+      logs: [],
+    }
+    store.connected = true
+
+    const wrapper = mountWithTooltip(GamePage)
+    await flushPromises()
+    const select = wrapper.get('select[name="game-language"]')
+    dispatchWheel(select.element, 120)
+    await nextTick()
+    expect((select.element as HTMLSelectElement).value).toBe('1')
+    dispatchWheel(select.element, 120)
+    await nextTick()
+    expect((select.element as HTMLSelectElement).value).toBe('2')
+    expect(cheatCommand.mock.calls.filter((call) => call[0] === 'cheat.setGameLanguage')).toHaveLength(1)
+
+    releaseFirst()
+    await flushPromises()
+    expect(cheatCommand.mock.calls
+      .filter((call) => call[0] === 'cheat.setGameLanguage')
+      .map((call) => call[1])).toEqual([{ value: 1 }, { value: 2 }])
+    expect((select.element as HTMLSelectElement).value).toBe('2')
   })
 
   it('opens the in-game wish panel from the launch row', async () => {
